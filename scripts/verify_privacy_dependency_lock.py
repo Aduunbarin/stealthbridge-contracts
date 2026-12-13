@@ -59,6 +59,28 @@ def contract_id(value):
     return out[33] == crc & 255 and out[34] == crc >> 8
 
 
+def deployed_contracts(rail):
+    """Upstream's locked Testnet contracts plus the pools StealthBridge deployed itself."""
+    return rail.get("testnetDeployment", {}).get("contracts", []) + rail.get("stealthbridgePools", {}).get("contracts", [])
+
+
+def validate_own_pools(rail):
+    """A StealthBridge pool must run upstream's locked pool WASM and attach to upstream's locked contracts."""
+    upstream = rail.get("testnetDeployment", {}).get("contracts", [])
+    pool_wasm = {c["wasmSha256"] for c in upstream if c.get("role") == "pool" and c.get("gvk") == "off"}
+    verifiers = {c["id"] for c in upstream if c.get("role") == "groth16-verifier"}
+    trees = {c["id"] for c in upstream if c.get("role") in ("asp-membership", "asp-non-membership")}
+    for c in rail.get("stealthbridgePools", {}).get("contracts", []):
+        require(c.get("role") == "pool" and c.get("gvk") == "off", f"own pool {c.get('id')}: only plain pools")
+        require(c.get("wasmSha256") in pool_wasm, f"own pool {c.get('id')}: WASM is not upstream's locked pool")
+        ctor = c.get("constructor", {})
+        require(ctor.get("verifier") in verifiers, f"own pool {c.get('id')}: verifier is not upstream's locked one")
+        require({ctor.get("aspMembership"), ctor.get("aspNonMembership")} <= trees,
+                f"own pool {c.get('id')}: association sets are not upstream's locked ones")
+        require(contract_id(c.get("tokenContractId")), f"own pool {c.get('id')}: invalid token contract")
+        require(SHA256.match(c.get("deploymentTx", "")), f"own pool {c.get('id')}: deployment tx hash required")
+
+
 def validate(lock):
     require(isinstance(lock, dict) and lock.get("schemaVersion") == 2 and lock.get("canonical") is True,
             "not the canonical v2 privacy lock")
@@ -89,17 +111,22 @@ def validate(lock):
             require(audit != "unaudited", f"{name}: mainnet GO while unaudited")
         for path, blob in rail.get("upstream", {}).get("sourceBlobs", {}).items():
             require(isinstance(path, str) and SHA1.match(blob or ""), f"{name}: bad source blob for {path}")
-        for c in rail.get("testnetDeployment", {}).get("contracts", []):
+        for c in deployed_contracts(rail):
             require(contract_id(c.get("id")), f"{name}: invalid contract id {c.get('id')}")
             require(SHA256.match(c.get("wasmSha256", "")), f"{name}: bad wasm hash for {c.get('id')}")
             require(isinstance(c.get("wasmBytes"), int) and 0 < c["wasmBytes"] < 2_000_000,
                     f"{name}: bad wasm size for {c.get('id')}")
     personal = rails["personal-shielded-pool"]
+    validate_own_pools(personal)
     require(personal["cryptography"]["proofSystem"] == "Groth16" and personal["cryptography"]["curve"] == "BN254",
             "personal rail must be the pinned Groth16/BN254 pool")
     for stem, arts in personal["cryptography"].get("circuitArtifacts", {}).items():
         for kind, digest in arts.items():
             require(SHA256.match(digest), f"bad circuit artifact hash {stem}/{kind}")
+    up = personal.get("upstream", {})
+    npm, cli = up.get("npmClient", {}), up.get("cliRelease", {})
+    require(SHA1.match(npm.get("provenanceCommit", "")) and npm["provenanceCommit"] == cli.get("commit"),
+            "personal rail: the npm client's provenance commit must be the CLI release commit (one upstream build)")
     business = rails["business-confidential-token"]
     require("UltraHonk" in business["cryptography"]["proofSystem"], "business rail must be the pinned UltraHonk token")
     require(business["clientSdk"].get("official", "").startswith("none"),
@@ -118,7 +145,7 @@ def fetch_wasm(contract, cli="stellar"):
 def check_live(lock, fetcher=fetch_wasm):
     results = []
     for name in RAILS:
-        for c in lock["rails"][name].get("testnetDeployment", {}).get("contracts", []):
+        for c in deployed_contracts(lock["rails"][name]):
             data = fetcher(c["id"])
             digest = hashlib.sha256(data).hexdigest()
             require(digest == c["wasmSha256"] and len(data) == c["wasmBytes"],

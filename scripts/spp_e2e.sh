@@ -3,7 +3,7 @@
 # release: register, shield (deposit), private send, scan (notes) and withdraw.
 #
 #   scripts/spp_e2e.sh local   [--work DIR]
-#   scripts/spp_e2e.sh testnet [--work DIR] [--asset xlm|eurc] [--sender ALIAS] [--recipient ALIAS]
+#   scripts/spp_e2e.sh testnet [--work DIR] [--asset xlm|eurc|usdc] [--sender ALIAS] [--recipient ALIAS]
 #
 # local:   deploys the pinned upstream contracts (pool WASM byte-identical to
 #          Testnet, released verification keys) to a stellar/quickstart on
@@ -13,8 +13,10 @@
 #          integrations/privacy-dependency-lock.v2.json, with disposable test
 #          keys from the Stellar CLI keystore (default sb_customer_test pays,
 #          sb_guardian_test receives). Never pass admin or relayer keys.
-#          EURC needs a trustline (created here) and test EURC from Circle's
-#          faucet; the script stops and prints the address if the balance is short.
+#          EURC and USDC need a trustline (created here) and test tokens from
+#          Circle's faucet; the script stops and prints the address if short.
+#          USDC uses StealthBridge's own pool (lock: stealthbridgePools), which
+#          upstream's manifest does not list: the script adds it to a copy.
 #
 # Inputs are verified against the lock: the released spp binary, the released
 # circuits (dist.tar.gz) and the upstream source at the deployment commit.
@@ -28,7 +30,7 @@ step() { echo "==> $*" >&2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/integrations/privacy-dependency-lock.v2.json"
 MODE="${1:-}"; shift || true
-case "$MODE" in local|testnet) ;; *) die "usage: spp_e2e.sh local|testnet [--work DIR] [--asset xlm|eurc] [--sender A] [--recipient B]";; esac
+case "$MODE" in local|testnet) ;; *) die "usage: spp_e2e.sh local|testnet [--work DIR] [--asset xlm|eurc|usdc] [--sender A] [--recipient B]";; esac
 WORK="${SPP_E2E_WORK:-$ROOT/target/spp-e2e}"
 ASSET=xlm SENDER=sb_customer_test RECIPIENT=sb_guardian_test
 while [ $# -gt 0 ]; do
@@ -40,7 +42,7 @@ while [ $# -gt 0 ]; do
     *) die "unknown option $1";;
   esac
 done
-case "$ASSET" in xlm|eurc) ;; *) die "--asset must be xlm or eurc";; esac
+case "$ASSET" in xlm|eurc|usdc) ;; *) die "--asset must be xlm, eurc or usdc";; esac
 [ "$MODE" = local ] && [ "$ASSET" != xlm ] && die "the local deployment has a native pool only"
 for k in "$SENDER" "$RECIPIENT"; do
   case "$k" in sb_protocol_deployer|operator_local|sb_relayer|sb_local_admin|sb_local_relayer) die "refusing admin/relayer key $k";; esac
@@ -52,8 +54,9 @@ eval "$(python3 -I - "$LOCK" "$ASSET" <<'PY'
 import json, shlex, sys
 rail = json.load(open(sys.argv[1]))["rails"]["personal-shielded-pool"]
 up, asset = rail["upstream"], sys.argv[2]
-pools = [c for c in rail["testnetDeployment"]["contracts"] if c["role"] == "pool" and c.get("gvk") == "off"]
-want = "native" if asset == "xlm" else "EURC:"
+own = rail.get("stealthbridgePools", {}).get("contracts", [])
+pools = [c for c in rail["testnetDeployment"]["contracts"] + own if c["role"] == "pool" and c.get("gvk") == "off"]
+want = "native" if asset == "xlm" else asset.upper() + ":"
 pool = [c for c in pools if (c["asset"] == "native") == (asset == "xlm") and c["asset"].startswith(want)]
 assert len(pool) == 1, f"lock has {len(pool)} plain {asset} pools"
 out = {
@@ -62,6 +65,7 @@ out = {
   "DIST_SHA": up["cliRelease"]["assetSha256"]["dist.tar.gz"],
   "STELLAR_CLI": rail["toolchain"]["stellarCli"].split("#")[0],
   "TESTNET_POOL": pool[0]["id"], "TESTNET_ASSET": pool[0]["asset"],
+  "OWN_POOL": json.dumps(pool[0]) if pool[0] in own else "",
 }
 for k, v in out.items(): print(f"{k}={shlex.quote(v)}")
 PY
@@ -135,25 +139,41 @@ else
   NET=testnet
   DEPLOYMENT="$UP/deployments/testnet/deployments.json"
   POOL="$TESTNET_POOL"
+  if [ -n "$OWN_POOL" ]; then
+    # Upstream's manifest plus our pool; same verifier, trees and registry.
+    OD="$RUN/deployment"; mkdir -p "$OD"
+    ln -sfn "$UP/deployments/testnet/circuit_keys" "$OD/circuit_keys"
+    cp "$UP/deployments/testnet/circuits.json" "$OD/circuits.json"
+    python3 -I - "$DEPLOYMENT" "$OWN_POOL" "$OD/deployments.json" <<'PY'
+import json, sys
+d, c = json.load(open(sys.argv[1])), json.loads(sys.argv[2])
+code, issuer = c["asset"].split(":")
+d["pools"].append({"poolContractId": c["id"], "asset": {"kind": "classic", "code": code, "issuer": issuer},
+                   "tokenContractId": c["tokenContractId"], "deploymentLedger": c["deploymentLedger"],
+                   "enabled": True, "policyFlags": [c["policy"]]})
+json.dump(d, open(sys.argv[3], "w"), indent=2)
+PY
+    DEPLOYMENT="$OD/deployments.json"
+  fi
   python3 -I - "$DEPLOYMENT" "$POOL" <<'PY' || die "pool $POOL is not in upstream's deployments.json at the pinned commit"
 import json, sys
 assert any(p["poolContractId"] == sys.argv[2] for p in json.load(open(sys.argv[1]))["pools"])
 PY
   stellar contract invoke --id "$POOL" --network testnet --source-account "$SENDER" --send=no -- deposits_paused | grep -qx false \
     || die "pool $POOL has deposits paused"
-  if [ "$ASSET" = eurc ]; then
-    ISSUER="${TESTNET_ASSET#EURC:}"
+  if [ "$ASSET" != xlm ]; then
+    CODE="${TESTNET_ASSET%%:*}" ISSUER="${TESTNET_ASSET#*:}"
     for k in "$SENDER" "$RECIPIENT"; do
       addr="$(stellar keys address "$k")"
-      if ! curl -sf "https://horizon-testnet.stellar.org/accounts/$addr" | python3 -I -c 'import json,sys; b=json.load(sys.stdin)["balances"]; sys.exit(0 if any(x.get("asset_code")=="EURC" and x.get("asset_issuer")==sys.argv[1] for x in b) else 1)' "$ISSUER"; then
-        step "EURC trustline for $k ($addr)"
+      if ! curl -sf "https://horizon-testnet.stellar.org/accounts/$addr" | python3 -I -c 'import json,sys; b=json.load(sys.stdin)["balances"]; sys.exit(0 if any(x.get("asset_code")==sys.argv[2] and x.get("asset_issuer")==sys.argv[1] for x in b) else 1)' "$ISSUER" "$CODE"; then
+        step "$CODE trustline for $k ($addr)"
         stellar tx new change-trust --source-account "$k" --line "$TESTNET_ASSET" --network testnet >/dev/null
       fi
     done
     sender_addr="$(stellar keys address "$SENDER")"
-    have_eurc="$(curl -sf "https://horizon-testnet.stellar.org/accounts/$sender_addr" | python3 -I -c 'import json,sys; print(next((x["balance"] for x in json.load(sys.stdin)["balances"] if x.get("asset_code")=="EURC" and x.get("asset_issuer")==sys.argv[1]),"0"))' "$ISSUER")"
-    python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= 3 else 1)' "$have_eurc" \
-      || die "sender $sender_addr holds $have_eurc EURC; needs at least 3 test EURC ($TESTNET_ASSET) from https://faucet.circle.com (Stellar Testnet, EURC)"
+    have="$(curl -sf "https://horizon-testnet.stellar.org/accounts/$sender_addr" | python3 -I -c 'import json,sys; print(next((x["balance"] for x in json.load(sys.stdin)["balances"] if x.get("asset_code")==sys.argv[2] and x.get("asset_issuer")==sys.argv[1]),"0"))' "$ISSUER" "$CODE")"
+    python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= 3 else 1)' "$have" \
+      || die "sender $sender_addr holds $have $CODE; needs at least 3 test $CODE ($TESTNET_ASSET) from https://faucet.circle.com (Stellar Testnet, $CODE)"
     AMOUNT_IN=2 AMOUNT_SEND=1 AMOUNT_OUT=0.5
   else
     AMOUNT_IN=3 AMOUNT_SEND=1 AMOUNT_OUT=0.5

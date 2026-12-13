@@ -34,6 +34,7 @@
           "package": "stellar-private-payments",
           "version": "0.5.0",
           "integrity": "sha512-IZIm51UCqW4VexwCXhdjziMuOKLGg4s4oiO3TiUpg4+q0emZil6p9BorfdcO2/c4UQzE8qzbe0tPcimE5e6n3Q==",
+          "provenanceCommit": "95f1e4590b3ef0bec5d836d2f51d2b47b42e290e",
           "sourceProvenance": "npm SLSA provenance (registry attestation) binds 0.5.0 to 95f1e4590b3ef0bec5d836d2f51d2b47b42e290e, built by .github/workflows/release.yml on main. (0.4.0 was likewise bound to cebb972, the cli-v0.4.0 commit.)"
         },
         "sourceBlobs": {
@@ -178,12 +179,42 @@
         "mainnet": "NO_GO",
         "note": "Testnet with test assets and disposable keys only. The blockers below govern mainnet and real value."
       },
+      "stealthbridgePools": {
+        "purpose": "Testnet pools StealthBridge deploys for assets upstream has no pool for. Each is the upstream pool WASM (byte-identical to the locked pool) attached to upstream's locked verifier, association-set trees and key registry, so users keep one shielded identity and one registration across upstream's pools and these.",
+        "operator": "StealthBridge (pool admin sb_protocol_deployer). Nethermind's admin still controls the shared association-set lists and the verifier.",
+        "contracts": [
+          {
+            "role": "pool",
+            "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+            "tokenContractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+            "policy": "blocklist",
+            "gvk": "off",
+            "id": "CAUNYGM7IKHPSSORJ2Z5WJMN27PWDTCXVLOWJIS4PVS7UXX3CF27O2QC",
+            "wasmSha256": "12f113fd0c65d9270b2b0d1f140228ceaa2534fa2f8da595336aa4db96848fa1",
+            "wasmBytes": 43628,
+            "deploymentTx": "41652c98955dc5b80758a9fab221338a254047fd426fce24e70a77588db3d90f",
+            "deploymentLedger": 6092041,
+            "constructor": {
+              "verifier": "CAVJXXERGEV7NB2YHCY4JOGMS4XRLTCHMTS4AZ2FRKYGYRDFMPDDK3QN",
+              "aspMembership": "CC26UWXBC4R4BY6ZYVR4AEMO7B3GFFNACTP4INEFBYY6VBLHC6C5Z2IB",
+              "aspNonMembership": "CBXH44FMBAFG2BDW45PPGNSHDROBB3TBXHIP76VJRM6EOS5RMGPCBERJ",
+              "fee": "10",
+              "minimumDeposit": "100",
+              "maximumDeposit": "100000000",
+              "levels": 20,
+              "policyFlags": 2,
+              "kdfDomain": "Nethermind"
+            },
+            "issuerPowers": "Circle's Testnet USDC issuer has AUTH_REVOCABLE: it can freeze the pool's USDC balance (as with any USDC holder). No clawback."
+          }
+        ]
+      },
       "blockers": [
         "Trusted setup is a small, best-effort ceremony; upstream asks for a larger, decentralized one before mainnet.",
         "Upstream code unaudited.",
         "Pools, admin and association sets are operated by a third party.",
         "Durable note and event indexing beyond the ~7-day RPC event window not yet built.",
-        "Upstream test suite not yet re-run at the new pin, and no USDC pool on Testnet."
+        "Upstream test suite not yet re-run at the new pin. The USDC pool is StealthBridge's own Testnet deployment (upstream has none); a production USDC pool is a Phase 5 decision."
       ]
     },
     "business-confidential-token": {

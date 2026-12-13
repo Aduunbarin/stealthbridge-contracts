@@ -65,6 +65,21 @@ class PrivacyLockTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.validate(lock)
 
+    def test_own_usdc_pool_must_be_upstream_code_attached_to_upstream_contracts(self):
+        own = LOCK["rails"]["personal-shielded-pool"]["stealthbridgePools"]["contracts"]
+        self.assertEqual([c["asset"].split(":")[0] for c in own], ["USDC"])
+        for field, value in (("wasmSha256", "ab" * 32), ("tokenContractId", "nope"), ("deploymentTx", "")):
+            lock = copy.deepcopy(LOCK)
+            lock["rails"]["personal-shielded-pool"]["stealthbridgePools"]["contracts"][0][field] = value
+            with self.assertRaises(ValueError, msg=field):
+                v.validate(lock)
+        for field in ("verifier", "aspNonMembership"):
+            lock = copy.deepcopy(LOCK)
+            # a pool we deployed ourselves pointing at a verifier or blocklist upstream does not run
+            lock["rails"]["personal-shielded-pool"]["stealthbridgePools"]["contracts"][0]["constructor"][field] = own[0]["id"]
+            with self.assertRaises(ValueError, msg=field):
+                v.validate(lock)
+
     def test_claiming_an_official_confidential_client_requires_an_explicit_pin(self):
         lock = copy.deepcopy(LOCK)
         lock["rails"]["business-confidential-token"]["clientSdk"]["official"] = "stellar-confidential-token-sdk"
@@ -73,7 +88,7 @@ class PrivacyLockTest(unittest.TestCase):
 
     def test_live_check_detects_a_substituted_wasm(self):
         lock = v.validate(copy.deepcopy(LOCK))
-        sizes = {c["id"]: c for r in v.RAILS for c in lock["rails"][r]["testnetDeployment"]["contracts"]}
+        sizes = {c["id"]: c for r in v.RAILS for c in v.deployed_contracts(lock["rails"][r])}
 
         class Fake(bytes):
             pass
@@ -111,6 +126,17 @@ class PrivacyLockTest(unittest.TestCase):
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_header("Authorization"), "Bearer read-only-test-token")
         self.assertEqual(actual, "0123456789abcdef0123456789abcdef01234567")
+
+
+class ClientPinTest(unittest.TestCase):
+    def test_npm_client_and_cli_must_come_from_one_commit(self):
+        lock = copy.deepcopy(LOCK)
+        lock["rails"]["personal-shielded-pool"]["upstream"]["npmClient"]["provenanceCommit"] = "cebb972b5872cba3a1cc40bcdfab297168ccc1d7"
+        with self.assertRaises(ValueError):
+            v.validate(lock)
+        lock["rails"]["personal-shielded-pool"]["upstream"]["npmClient"].pop("provenanceCommit")
+        with self.assertRaises(ValueError):
+            v.validate(lock)
 
 
 class ProofEvidenceTest(unittest.TestCase):
