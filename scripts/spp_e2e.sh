@@ -21,6 +21,7 @@
 # Inputs are verified against the lock: the released spp binary, the released
 # circuits (dist.tar.gz) and the upstream source at the deployment commit.
 # Overrides (already-verified local copies): SPP_BIN, SPP_CIRCUITS_DIR.
+# SPP_BOOTNODE_URL: history service (bootnode) for pools older than the RPC window.
 # Output: every tx hash on stdout and in $WORK/<mode>/txs.json.
 set -euo pipefail
 
@@ -204,6 +205,8 @@ timed() { local t0=$SECONDS; "$@"; echo "   ($((SECONDS - t0)) s)" >&2; }
 step "[$MODE] pool $POOL ($ASSET), sender $SENDER, recipient $RECIPIENT"
 for who in "$SENDER" "$RECIPIENT"; do
   spp_as "$who" onboard --accept --no-register --no-bootnode >/dev/null
+  # History service for pools older than the RPC's ~7-day event window.
+  if [ -n "${SPP_BOOTNODE_URL:-}" ]; then spp_as "$who" config set-bootnode "$SPP_BOOTNODE_URL" >/dev/null; fi
   status="$(spp_as "$who" overview --json)"
   if python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if json.dumps(d).find("\"registered\": true")>=0 else 1)' "$status"; then
     echo "   $who already registered" >&2

@@ -12,6 +12,10 @@ on:
         type: choice
         options: [eurc, usdc, xlm]
         default: eurc
+      bootnode:
+        description: "History service URL (needed for pools older than the RPC window)"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -44,6 +48,8 @@ jobs:
           printf 'seed_phrase = "%s"\n' "$SENDER_SEED" > "$dir/sb_customer_test.toml"
           printf 'seed_phrase = "%s"\n' "$RECIPIENT_SEED" > "$dir/sb_guardian_test.toml"
       - name: Shield, private send, scan, withdraw (Testnet)
+        env:
+          SPP_BOOTNODE_URL: ${{ inputs.bootnode }}
         run: scripts/spp_e2e.sh testnet --asset "${{ inputs.asset }}" --work "$RUNNER_TEMP/spp-e2e"
       - name: Transaction hashes
         if: always()
