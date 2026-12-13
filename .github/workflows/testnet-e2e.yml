@@ -1,0 +1,56 @@
+name: Testnet private payment (manual)
+# Runs scripts/spp_e2e.sh against Stellar Testnet on demand: register (if
+# needed), shield, private send, recipient scan, withdraw to public. Disposable
+# test keys only (secrets E2E_SENDER_SEED / E2E_RECIPIENT_SEED, the
+# sb_customer_test / sb_guardian_test accounts from workspace CLAUDE.md);
+# never admin or relayer keys. Tx hashes are in the job log and the artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: "Pool asset"
+        type: choice
+        options: [eurc, usdc, xlm]
+        default: eurc
+permissions:
+  contents: read
+concurrency:
+  group: testnet-e2e
+  cancel-in-progress: false
+env:
+  STELLAR_CLI_VERSION: "30.0.1"
+  STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Stellar CLI (digest-pinned release asset)
+        run: |
+          asset="stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL --retry 3 -o "$asset" "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/${asset}"
+          echo "${STELLAR_CLI_SHA256}  ${asset}" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf "$asset" -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Disposable test keys
+        env:
+          SENDER_SEED: ${{ secrets.E2E_SENDER_SEED }}
+          RECIPIENT_SEED: ${{ secrets.E2E_RECIPIENT_SEED }}
+        run: |
+          dir="$HOME/.config/stellar/identity"; mkdir -p "$dir"; umask 077
+          printf 'seed_phrase = "%s"\n' "$SENDER_SEED" > "$dir/sb_customer_test.toml"
+          printf 'seed_phrase = "%s"\n' "$RECIPIENT_SEED" > "$dir/sb_guardian_test.toml"
+      - name: Shield, private send, scan, withdraw (Testnet)
+        run: scripts/spp_e2e.sh testnet --asset "${{ inputs.asset }}" --work "$RUNNER_TEMP/spp-e2e"
+      - name: Transaction hashes
+        if: always()
+        run: cat "$RUNNER_TEMP/spp-e2e/testnet/txs.json" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testnet-e2e-${{ inputs.asset }}
+          path: ${{ runner.temp }}/spp-e2e/testnet/txs.json
+          if-no-files-found: ignore
