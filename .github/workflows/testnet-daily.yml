@@ -1,4 +1,4 @@
-name: Testnet daily (lock check, TTL keeper)
+name: Testnet daily (lock check, TTL keeper, upstream watch)
 # Daily, against Stellar Testnet:
 # - the privacy lock against the live chain (verify_privacy_dependency_lock.py --live);
 # - the TTL keeper: extend anything in the lock with under 7 days left, restore
@@ -77,3 +77,24 @@ jobs:
           fi
           body=$(printf 'Run: %s\n\n```\n%s\n```\n' "$RUN_URL" "$(tail -c 3500 "$RUNNER_TEMP/out.txt" 2>/dev/null)")
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --label incident --body "$body"; fi
+  upstream-watch:
+    # New upstream releases or a changed Testnet manifest (the post-ceremony
+    # redeploy) open one issue each; the same finding is never filed twice.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Upstream releases and Testnet manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create upstream --color 0E8A16 --description "Change in a pinned upstream dependency" 2>/dev/null || true
+          python3 scripts/watch_upstream.py > "$RUNNER_TEMP/findings.jsonl"
+          while IFS= read -r line; do
+            title=$(jq -r .title <<<"$line")
+            [ -n "$(gh issue list --state all --label upstream --search "\"$title\" in:title" --json number -q '.[0].number')" ] && continue
+            gh issue create --title "$title" --label upstream --body "$(printf 'Found by the daily upstream watch.\n\n```json\n%s\n```\n\nNext: compare with the lock, re-pin (integrations/privacy-dependency-lock.v2.json) and run the redeploy checklist.' "$line")"
+          done < "$RUNNER_TEMP/findings.jsonl"
