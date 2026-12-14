@@ -16,6 +16,10 @@ on:
         description: "History service URL (needed for pools older than the RPC window)"
         type: string
         default: ""
+      capture_shield:
+        description: "Only prove a shield and save it unsigned (for a passkey account to submit); nothing is sent"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -50,7 +54,11 @@ jobs:
       - name: Shield, private send, scan, withdraw (Testnet)
         env:
           SPP_BOOTNODE_URL: ${{ inputs.bootnode }}
-        run: scripts/spp_e2e.sh testnet --asset "${{ inputs.asset }}" --work "$RUNNER_TEMP/spp-e2e"
+          CAPTURE: ${{ inputs.capture_shield }}
+        run: |
+          extra=()
+          if [ "$CAPTURE" = true ]; then extra=(--capture-shield "$RUNNER_TEMP/spp-e2e/testnet/shield.unsigned.xdr"); fi
+          scripts/spp_e2e.sh testnet --asset "${{ inputs.asset }}" --work "$RUNNER_TEMP/spp-e2e" "${extra[@]}"
       - name: Transaction hashes
         if: always()
         run: cat "$RUNNER_TEMP/spp-e2e/testnet/txs.json" || true
@@ -58,5 +66,7 @@ jobs:
         if: always()
         with:
           name: testnet-e2e-${{ inputs.asset }}
-          path: ${{ runner.temp }}/spp-e2e/testnet/txs.json
+          path: |
+            ${{ runner.temp }}/spp-e2e/testnet/txs.json
+            ${{ runner.temp }}/spp-e2e/testnet/shield.unsigned.xdr*
           if-no-files-found: ignore

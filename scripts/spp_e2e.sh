@@ -31,11 +31,12 @@ step() { echo "==> $*" >&2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/integrations/privacy-dependency-lock.v2.json"
 MODE="${1:-}"; shift || true
-case "$MODE" in local|testnet) ;; *) die "usage: spp_e2e.sh local|testnet [--work DIR] [--asset xlm|eurc|usdc] [--sender A] [--recipient B]";; esac
+case "$MODE" in local|testnet) ;; *) die "usage: spp_e2e.sh local|testnet [--work DIR] [--asset xlm|eurc|usdc] [--sender A] [--recipient B] [--capture-shield FILE]";; esac
 WORK="${SPP_E2E_WORK:-$ROOT/target/spp-e2e}"
-ASSET=xlm SENDER=sb_customer_test RECIPIENT=sb_guardian_test
+ASSET=xlm SENDER=sb_customer_test RECIPIENT=sb_guardian_test CAPTURE_SHIELD=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --capture-shield) CAPTURE_SHIELD="$2"; shift 2;;
     --work) WORK="$2"; shift 2;;
     --asset) ASSET="$2"; shift 2;;
     --sender) SENDER="$2"; shift 2;;
@@ -215,6 +216,30 @@ for who in "$SENDER" "$RECIPIENT"; do
     record "register:$who" "$(timed spp_as "$who" register --json)"
   fi
 done
+
+if [ -n "$CAPTURE_SHIELD" ]; then
+  # Prove a shield but do not sign or send it: a wrapper stands in for the
+  # `stellar` binary spp calls for `tx sign`, saves the unsigned transaction
+  # (pool.transact with a real proof) and refuses. The proof does not bind the
+  # sender, so a passkey account can submit it as its own deposit.
+  step "capture an unsigned shield of $AMOUNT_IN into $CAPTURE_SHIELD (nothing is signed or sent)"
+  WRAP="$RUN/capture-bin"; mkdir -p "$WRAP"
+  cat > "$WRAP/stellar" <<WRAPPER
+#!/bin/sh
+if [ "\$1" = tx ] && [ "\$2" = sign ]; then
+  cat > "$CAPTURE_SHIELD"
+  printf '%s\n' "\$@" > "$CAPTURE_SHIELD.args"
+  echo "capture: unsigned shield saved, not signing" >&2
+  exit 1
+fi
+exec "$(command -v stellar)" "\$@"
+WRAPPER
+  chmod +x "$WRAP/stellar"
+  PATH="$WRAP:$PATH" spp_as "$SENDER" deposit "$POOL" "$AMOUNT_IN" --json || true
+  [ -s "$CAPTURE_SHIELD" ] || [ -s "$CAPTURE_SHIELD.args" ] || die "no shield transaction captured"
+  step "captured: $CAPTURE_SHIELD"
+  exit 0
+fi
 
 step "shield $AMOUNT_IN (deposit: public amount and depositor)"
 record shield "$(timed spp_as "$SENDER" deposit "$POOL" "$AMOUNT_IN" --json)"
