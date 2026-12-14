@@ -69,6 +69,13 @@ class TtlKeeper(unittest.TestCase):
         rail["previousDeployments"] = [{"contracts": [dict(POOL, id="C" + "A" * 55)], "stealthbridgePools": []}]
         self.assertIn("C" + "A" * 55, {e.contract for e in k.lock_entries(lock)})
 
+    def test_passkey_profile_contracts_are_kept(self):
+        m = json.loads(k.PASSKEY_MANIFEST.read_text())
+        ids = {e.contract for e in k.passkey_entries(m)}
+        dep = m["testnetDeployment"]
+        self.assertEqual(ids, {dep["webauthnVerifier"]["id"], dep["spendingLimitPolicy"]["id"], dep["testAccount"]["id"]})
+        self.assertEqual({e.kind for e in k.passkey_entries(m)}, {"instance", "code"})
+
     def test_healthy_chain_does_nothing(self):
         run, calls = fake_chain({})
         self.assertEqual(k.main(["--source", "keeper"], run=run, http_get=horizon([], self.now), now=self.now), 0)

@@ -95,6 +95,22 @@ def lock_entries(lock: dict) -> list[Entry]:
     return entries
 
 
+PASSKEY_MANIFEST = ROOT / "deployments" / "testnet" / "personal-passkey-account.v1.json"
+
+
+def passkey_entries(manifest: dict) -> list[Entry]:
+    """The passkey account profile's shared contracts (WebAuthn verifier, spending-limit policy) and test account."""
+    wasm = {"webauthnVerifier": manifest["contracts"]["webauthnVerifier"]["wasmSha256"],
+            "spendingLimitPolicy": manifest["contracts"]["spendingLimitPolicy"]["wasmSha256"],
+            "testAccount": manifest["contracts"]["account"]["wasmSha256"]}
+    out = []
+    for name, sha in wasm.items():
+        dep = manifest["testnetDeployment"].get(name)
+        if dep:
+            out += [Entry(dep["id"], name, "instance"), Entry(dep["id"], name, "code", wasm=sha)]
+    return out
+
+
 def key_xdr(run: Callable[[list[str], str | None], str], name: str) -> str:
     return run(["stellar", "xdr", "encode", "--type", "ScVal"], json.dumps({"vec": [{"symbol": name}]})).strip()
 
@@ -214,7 +230,10 @@ def main(argv=None, run=default_run, http_get=default_get, now=None) -> int:
         return 2
     lock = json.loads(LOCK.read_text())
     report = Report()
-    todo = plan(lock_entries(lock), run, report)
+    entries = lock_entries(lock)
+    if PASSKEY_MANIFEST.exists():
+        entries += passkey_entries(json.loads(PASSKEY_MANIFEST.read_text()))
+    todo = plan(entries, run, report)
     if a.dry_run:
         report.actions = [{"entry": e.label(), "op": "+".join(ops), "tx": None} for e, ops in todo]
     elif todo:
