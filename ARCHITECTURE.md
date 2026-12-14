@@ -21,7 +21,7 @@ Default rail: the EURC pool `CC3ON5MX…` (one pool per asset; a USDC pool is no
 4. Receive: the recipient's device scans pool events and decrypts its notes.
 5. Withdraw: `transact` with `ext_amount < 0` pays a public Stellar address.
 
-Passkey accounts (Phase 1b): an OpenZeppelin `stellar-accounts` v0.8.0 account can authorise the deposit tree (`transact` plus the nested SAC transfer, two contexts), shown in-process in `integrations/evidence/oz-passkey-pool-authorization.v1.json`. Its shielded keys come from a separate design (passkey PRF), not from the account itself.
+Passkey accounts (Phase 1b): the `personal-passkey-v1` profile in `accounts/` is an OpenZeppelin `stellar-accounts` v0.8.0 account whose constructor binds a passkey signer limited to `transact` on the locked pools and the nested deposit transfer (two contexts: pool rule, token rule with a daily spending limit), and a guardian G wallet limited to `rotate_passkey`. Testnet instance and rule ids: `deployments/testnet/personal-passkey-account.v1.json`. Its shielded keys come from a separate design (passkey PRF → local seed → local Ed25519 key used only for SPP key derivation), not from the account itself.
 
 ## What this repository guarantees
 

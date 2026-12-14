@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "profile": "personal-passkey-v1",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "recordedAt": "2026-12-14",
+  "webauthn": {
+    "rpId": "stealthbridge.vercel.app",
+    "origin": "https://stealthbridge.vercel.app",
+    "userVerification": "required",
+    "note": "The single RP ID value for passkey accounts (owner decision D1). The on-chain verifier does not check the RP ID or origin (OpenZeppelin v0.8.0 design); the authenticator scopes each passkey to its RP ID, so the public key is RP-bound. The Rust tests and passkey-auth read rpId from here."
+  },
+  "upstream": {
+    "repository": "OpenZeppelin/stellar-contracts",
+    "tag": "v0.8.0",
+    "commit": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+    "crate": "stellar-accounts =0.8.0 (crates.io checksum 36d4054459c5f06ff81e470cfa9f687f455182a4f6990f474731ed642f50865b)",
+    "sorobanSdk": "28.0.0",
+    "audit": {
+      "report": "audits/Stellar Contracts Library v0.8.0 Audit.pdf (sha256 52cff3150ad82eea6c62d4ff564c79149952b98c17d1cddc05fb2964fe5764d0), OpenZeppelin, 2026-09-14 to 2026-09-29",
+      "scope": "Diff fbfde38..a5bd8cb covers accounts/src/policies/spending_limit.rs, smart_account/{mod,storage}.rs and verifiers/webauthn.rs; diff 9c5e279..2128f11 covers smart_account/{mod,storage}.rs and lib.rs. Earlier versions of the same files were audited in v0.5.0, v0.6.0 and v0.7.0.",
+      "notInScope": "The example contracts our verifier and policy wrap (thin Verifier/Policy trait impls calling the audited functions), our account profile (constructor, context-shape check, rotate_passkey), and the v0.9.0-rc.1 release (unaudited, not used)."
+    }
+  },
+  "toolchain": {
+    "rust": "1.97.1",
+    "stellarCli": "30.0.1#f2a7b74175c34585f3b30a1abf42a2d41cbcc390",
+    "build": "stellar contract build (repository root); CI rebuilds and compares sha256"
+  },
+  "contracts": {
+    "account": {
+      "crate": "accounts/personal-passkey-account",
+      "wasm": "sb_personal_passkey_account.wasm",
+      "wasmSha256": "a1ee8e73f66539f0f4925f779d302872f4421e95f2836895b1373a97084aa40c",
+      "wasmBytes": 38622
+    },
+    "webauthnVerifier": {
+      "crate": "accounts/webauthn-verifier",
+      "wasm": "sb_webauthn_verifier.wasm",
+      "wasmSha256": "f48793705a22abbf50a43e979b433af806be289ffef0a9e00374662d0809ed94",
+      "wasmBytes": 11500
+    },
+    "spendingLimitPolicy": {
+      "crate": "accounts/spending-limit-policy",
+      "wasm": "sb_spending_limit_policy.wasm",
+      "wasmSha256": "97499cca6c5df0f84210a9c8442e29ff504468fc925c65fa16c8ec5c8d00beaf",
+      "wasmBytes": 15939
+    }
+  },
+  "dailyLimitPeriodLedgers": 17280,
+  "testnetDeployment": {
+    "deployer": "sb_passkey_deployer_test GC47I6LCFCP7K3ROYLFVRQ3SLR5TTHGU6FGZ3SZLELYJ7GIEFMJN4TGQ (disposable, Friendbot-funded; no admin rights anywhere)",
+    "uploads": {
+      "f48793705a22abbf50a43e979b433af806be289ffef0a9e00374662d0809ed94": "cfc2b68e1c4c96f98f1fcad58d51f114ad65f0381c7847a1005a457fae0b8f1a",
+      "97499cca6c5df0f84210a9c8442e29ff504468fc925c65fa16c8ec5c8d00beaf": "7fff6daecb705195b4679bdf2afd0e4d9f96288b7eed1dbe810accaa89a64047",
+      "a1ee8e73f66539f0f4925f779d302872f4421e95f2836895b1373a97084aa40c": "2cbfad1c875442b8059e5a095f85d6eed555a59977cb88aa1a1d48bbcd310661"
+    },
+    "webauthnVerifier": {
+      "id": "CCNIIIKIXH7N535W2NHCVGOY34LBROUTAW2H3CPSRRSJ7JDN6JSEM7Y6",
+      "deployTx": "be823c9630f3147072b321c90f3f6137cc09208b10fe85a3f9250a179c5bbb95",
+      "ledger": 6243879
+    },
+    "spendingLimitPolicy": {
+      "id": "CBPEVGBQFW2FDHACDFJVIAHEYFVZII67DA6M7UUI2QDGG5A3DDB5MBR4",
+      "deployTx": "fa591dd875845dab5c673da96c06f52e992474fb2b2e108bd3dbf30d3d7cfcee",
+      "ledger": 6243881
+    },
+    "testAccount": {
+      "id": "CC2SGIEGM2ZXJQSS5KSDPAK5XFZU6FIYU7X2HYMRH37BJCKWVUUYFXWS",
+      "purpose": "One test instance with a disposable test passkey (a P-256 key in a file standing in for a passkey) and a disposable guardian. Test XLM only.",
+      "deployTx": "de1e294742b0de792fe5b68c1cb2050f8dfe8e1bc7c245e1bb55751cd29b5317",
+      "ledger": 6243885,
+      "fundTx": "da93e6d441e1ff33435a4c63909a1bba7dd33dc50ccc5c719537d19de3d91cae",
+      "passkey": "04f6bc6f2b38b668814a8ebe15229158305c595772777affc12742d371636998e6f4cdd9e41dd2768205194bedb901c8c9537cb2cd4979859fbefa256e3cd5300673622d746573746e65742d706173736b6579",
+      "guardian": "GDFLUSBRWIWHOSDHCK7CQKPTSOO5FB4UBJJEQMJQLVJKIPLCKSMVDHIT (sb_passkey_guardian_test, disposable)",
+      "poolWasmSha256": "12f113fd0c65d9270b2b0d1f140228ceaa2534fa2f8da595336aa4db96848fa1",
+      "dailyLimits": "100 XLM, 100 EURC, 100 USDC per 17,280 ledgers (1,000,000,000 in 7-decimal units)",
+      "rules": [
+        {"id": 0, "context": "CallContract(XLM pool CCVQ542UHTVJ7IMRH4A4X5IPPY5FTOHONQLFXBKRAOTSQBIIBW7RR3ZI)", "signer": "passkey", "allows": "transact"},
+        {"id": 1, "context": "CallContract(XLM SAC CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, XLM pool) next to its transact"},
+        {"id": 2, "context": "CallContract(EURC pool CC3ON5MXB3BC6GIOUG55XKGZWOI6J7D62FROSO7ELUNPP6R2AQMJHLXZ)", "signer": "passkey", "allows": "transact"},
+        {"id": 3, "context": "CallContract(EURC SAC CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, EURC pool) next to its transact"},
+        {"id": 4, "context": "CallContract(USDC pool CAUNYGM7IKHPSSORJ2Z5WJMN27PWDTCXVLOWJIS4PVS7UXX3CF27O2QC)", "signer": "passkey", "allows": "transact"},
+        {"id": 5, "context": "CallContract(USDC SAC CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, USDC pool) next to its transact"},
+        {"id": 6, "context": "CallContract(the account)", "signer": "Delegated(guardian)", "allows": "rotate_passkey"}
+      ]
+    },
+    "verifiedBy": "stellar contract fetch of all three contracts on 2026-12-14: sha256 equal to contracts.*.wasmSha256 above; `profile` read back equal to the constructor arguments."
+  },
+  "evidence": []
+}

@@ -25,6 +25,7 @@
 - [The contracts StealthBridge uses (Testnet)](#the-contracts-stealthbridge-uses-testnet)
 - [The privacy lock](#the-privacy-lock)
 - [Verification you can run](#verification-you-can-run)
+- [Passkey account profile](#passkey-account-profile)
 - [Recorded evidence](#recorded-evidence)
 - [What a private payment reveals](#what-a-private-payment-reveals)
 - [Running the pool locally](#running-the-pool-locally)
@@ -63,6 +64,8 @@ Contracts that StealthBridge deployed earlier were removed in the confidential-p
 - a Groth16 verifier with a forgeable key.
 
 Their source is preserved under the tag `archive/pre-confidential-reset`; their Testnet records stay in `deployments/testnet/` as history.
+
+The one exception is the [passkey account profile](#passkey-account-profile): a configuration of OpenZeppelin's audited `stellar-accounts` v0.8.0 library, not new cryptography.
 
 ## Status
 
@@ -135,6 +138,28 @@ None of these sign, submit or deploy anything. `--live-proof` uses a read-only s
 
 CI runs it on every push, installing the CLI from the digest-pinned release asset. Result at `95f1e45`: `pool.wasm` `12f113fd…` and `pool_gvk.wasm` `5085a0c3…`, byte-identical.
 
+## Passkey account profile
+
+`accounts/` holds `personal-passkey-v1`, the seedless account for Personal users (Roadmap E1): an OpenZeppelin `stellar-accounts` **v0.8.0** smart account (tag commit `ddc327eb`, audited: *Stellar Contracts Library v0.8.0 Audit*, sha256 `52cff315…64d0`). Everything is bound in `__constructor`:
+
+| Rule | Signer | May authorise |
+| --- | --- | --- |
+| `CallContract(pool)`, one per locked pool (XLM, EURC, our USDC; each must run the locked pool code `12f113fd…`) | the passkey (WebAuthn, P-256) | `transact` only |
+| `CallContract(token)`, one per pool token, with OpenZeppelin's spending-limit policy (daily limit per token) | the passkey | `transfer(account, that pool, amount)`, only as the nested deposit transfer of that pool's `transact` |
+| `CallContract(account)` | `Delegated(guardian)`: the user's own G wallet | `rotate_passkey` only (recovery) |
+
+Anything else (another contract, another function, a bare token transfer, contract creation) is refused in `__check_auth` before OpenZeppelin's rule matching. The guardian can replace the passkey but cannot spend. There is no upgrade, no generic rule management and no `execute`. The verifier (`accounts/webauthn-verifier`) and policy (`accounts/spending-limit-policy`) are OpenZeppelin's v0.8.0 example contracts around the audited library functions.
+
+The account's address, deposits and withdrawals are public; privacy still comes only from the pool. Shielded keys are not derived from the account (see the SDK's `docs/passkey-prf-support.md`).
+
+```bash
+stellar contract build                                              # the three WASMs
+python3 scripts/verify_account_wasms.py [--live]                    # sha256 equals the Testnet manifest (and the deployed code)
+cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml   # locked pool WASM, real WebAuthn and Ed25519 auth
+```
+
+The tests are a separate Cargo workspace: the locked pool is a protocol-29 WASM that needs soroban-sdk 29, while OpenZeppelin v0.8.0 builds with soroban-sdk 28. Testnet deployment and test instance: [`deployments/testnet/personal-passkey-account.v1.json`](deployments/testnet/personal-passkey-account.v1.json).
+
 ## Recorded evidence
 
 | File | Shows |
@@ -176,6 +201,7 @@ deployments/scripts/deploy.sh local --help
 ## Repository layout
 
 ```text
+accounts/                           passkey account profile (OpenZeppelin stellar-accounts v0.8.0) and its tests
 integrations/
   privacy-dependency-lock.v2.json   canonical lock
   evidence/                         recorded proofs and the passkey-deposit test
@@ -184,7 +210,7 @@ integrations/
 scripts/
   verify_privacy_dependency_lock.py (+ tests)
   reproduce_spp_pool.sh
-deployments/testnet/                historical records of removed StealthBridge deployments
+deployments/testnet/                passkey account manifest; historical records of removed deployments
 PRIVACY-MODEL.md                    canonical privacy model for all repositories
 ```
 
@@ -200,7 +226,7 @@ PRIVACY-MODEL.md                    canonical privacy model for all repositories
 ## Rules for changes
 
 - No StealthBridge-authored circuits, verifiers or trusted setups for anything that carries value.
-- Deploying, upgrading, extending, restoring or calling an admin function on any Stellar contract needs an explicit owner decision for that exact operation. Simulation and RPC reads are fine.
+- Deploying, upgrading, extending, restoring or calling an admin function on any Stellar contract needs an explicit owner decision for that exact operation, except Testnet deployments of new StealthBridge contracts from pinned, tested sources (owner decision D3: log every tx, commit the manifest, verify by fetch-back and sha256). Simulation and RPC reads are fine.
 - Testnet user operations (deposit, private transfer, withdraw) use disposable test keys and test assets only, and every transaction hash is recorded.
 - A lock change comes with matching evidence or script changes, and passes `--live` and `--sources`.
 - Never touch mainnet.

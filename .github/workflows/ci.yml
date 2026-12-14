@@ -26,6 +26,42 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_privacy_dependency_lock.py --sources
+  accounts:
+    # Passkey account profile (OpenZeppelin stellar-accounts v0.8.0): fmt,
+    # clippy, a WASM build whose sha256 must equal the Testnet manifest, and
+    # the integration tests against the locked pool WASM with enforced auth.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STELLAR_CLI_VERSION: "30.0.1"
+      STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Stellar CLI (digest-pinned release asset)
+        run: |
+          asset="stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$asset" "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/${asset}"
+          echo "${STELLAR_CLI_SHA256}  ${asset}" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf "$asset" -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Rust 1.97.1 (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Format
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path accounts/personal-passkey-tests/Cargo.toml -- --check
+      - name: Clippy
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy --manifest-path accounts/personal-passkey-tests/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Build WASM and compare with the Testnet manifest
+        run: |
+          stellar contract build
+          python3 scripts/verify_account_wasms.py
+      - name: Integration tests (locked pool WASM, real auth)
+        run: cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml --locked
   reproduce-spp:
     # Toolchain gate: Stellar CLI 30.0.1 + upstream's pinned Rust must rebuild
     # the locked Testnet pool code byte-for-byte.

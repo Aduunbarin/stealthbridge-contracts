@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+  "accounts/personal-passkey-account",
+  "accounts/webauthn-verifier",
+  "accounts/spending-limit-policy",
+]
+# The integration tests run the exact pinned pool WASM, which needs the
+# protocol-29 host (soroban-sdk 29.0.1). soroban-sdk 28 and 29 cannot share a
+# lockfile, so the tests are their own workspace.
+exclude = ["accounts/personal-passkey-tests"]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/stealthbridge-labs/stealthbridge-contracts"
+publish = false
+version = "0.1.0"
+
+[workspace.dependencies]
+# OpenZeppelin stellar-contracts v0.8.0 (tag commit ddc327eb92d63709436da3a8455f641c2d5476c5),
+# audited: "Stellar Contracts Library v0.8.0 Audit.pdf" (sha256 52cff315…64d0).
+# It requires soroban-sdk 28.0.0, so the contracts build with that SDK.
+soroban-sdk = "=28.0.0"
+stellar-accounts = "=0.8.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true
