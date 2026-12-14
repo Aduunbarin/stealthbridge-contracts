@@ -76,16 +76,73 @@
       "poolWasmSha256": "12f113fd0c65d9270b2b0d1f140228ceaa2534fa2f8da595336aa4db96848fa1",
       "dailyLimits": "100 XLM, 100 EURC, 100 USDC per 17,280 ledgers (1,000,000,000 in 7-decimal units)",
       "rules": [
-        {"id": 0, "context": "CallContract(XLM pool CCVQ542UHTVJ7IMRH4A4X5IPPY5FTOHONQLFXBKRAOTSQBIIBW7RR3ZI)", "signer": "passkey", "allows": "transact"},
-        {"id": 1, "context": "CallContract(XLM SAC CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, XLM pool) next to its transact"},
-        {"id": 2, "context": "CallContract(EURC pool CC3ON5MXB3BC6GIOUG55XKGZWOI6J7D62FROSO7ELUNPP6R2AQMJHLXZ)", "signer": "passkey", "allows": "transact"},
-        {"id": 3, "context": "CallContract(EURC SAC CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, EURC pool) next to its transact"},
-        {"id": 4, "context": "CallContract(USDC pool CAUNYGM7IKHPSSORJ2Z5WJMN27PWDTCXVLOWJIS4PVS7UXX3CF27O2QC)", "signer": "passkey", "allows": "transact"},
-        {"id": 5, "context": "CallContract(USDC SAC CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA)", "signer": "passkey", "policy": "spending limit", "allows": "transfer(account, USDC pool) next to its transact"},
-        {"id": 6, "context": "CallContract(the account)", "signer": "Delegated(guardian)", "allows": "rotate_passkey"}
+        {
+          "id": 0,
+          "context": "CallContract(XLM pool CCVQ542UHTVJ7IMRH4A4X5IPPY5FTOHONQLFXBKRAOTSQBIIBW7RR3ZI)",
+          "signer": "passkey",
+          "allows": "transact"
+        },
+        {
+          "id": 1,
+          "context": "CallContract(XLM SAC CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC)",
+          "signer": "passkey",
+          "policy": "spending limit",
+          "allows": "transfer(account, XLM pool) next to its transact"
+        },
+        {
+          "id": 2,
+          "context": "CallContract(EURC pool CC3ON5MXB3BC6GIOUG55XKGZWOI6J7D62FROSO7ELUNPP6R2AQMJHLXZ)",
+          "signer": "passkey",
+          "allows": "transact"
+        },
+        {
+          "id": 3,
+          "context": "CallContract(EURC SAC CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ)",
+          "signer": "passkey",
+          "policy": "spending limit",
+          "allows": "transfer(account, EURC pool) next to its transact"
+        },
+        {
+          "id": 4,
+          "context": "CallContract(USDC pool CAUNYGM7IKHPSSORJ2Z5WJMN27PWDTCXVLOWJIS4PVS7UXX3CF27O2QC)",
+          "signer": "passkey",
+          "allows": "transact"
+        },
+        {
+          "id": 5,
+          "context": "CallContract(USDC SAC CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA)",
+          "signer": "passkey",
+          "policy": "spending limit",
+          "allows": "transfer(account, USDC pool) next to its transact"
+        },
+        {
+          "id": 6,
+          "context": "CallContract(the account)",
+          "signer": "Delegated(guardian)",
+          "allows": "rotate_passkey"
+        }
       ]
     },
     "verifiedBy": "stellar contract fetch of all three contracts on 2026-12-14: sha256 equal to contracts.*.wasmSha256 above; `profile` read back equal to the constructor arguments."
   },
-  "evidence": []
+  "evidence": [
+    {
+      "what": "Passkey-authorised shield into the locked XLM pool",
+      "result": "SUCCESS",
+      "tx": "72bc2dc8328567f32b6dcd6e003a70dfe2ad9f83a65eba762245002f93239267",
+      "ledger": 6243996,
+      "details": "pool CCVQ542U\u2026 transact(proof, ext_data, sender = the test account) with ext_amount 31,000,000 (3.1 XLM incl. the 0.1 XLM pool fee); nested native SAC transfer from the account to the pool. Authorised by one WebAuthn assertion (test P-256 key, RP ID from webauthn.rpId) over the OpenZeppelin auth digest, context rule ids [0, 1]. Account balance 10,000 -> 9,996.9 XLM; the spending-limit policy recorded 31,000,000 of 1,000,000,000 for rule 1. Fee paid by the disposable deployer key.",
+      "proofSource": "A real Groth16 shield proof from the pinned spp cli-v0.5.0, proved on a GitHub runner by testnet-e2e.yml run 49263362704 (capture_shield, nothing signed or sent there); the proof does not bind the sender, so the account submitted it. The notes belong to sb_customer_test's shielded keys."
+    },
+    {
+      "what": "Passkey-signed native SAC transfer of 1 XLM from the account to the guardian (a disallowed call)",
+      "result": "refused in enforcing simulation (not submitted)",
+      "error": "Error(Contract, #4102) TransferNotAllowed from the account's __check_auth; host: Error(Auth, InvalidAction)",
+      "date": "2026-12-14"
+    },
+    {
+      "what": "Enforcing simulation of the shield above before submission",
+      "result": "__check_auth fn_return void (authorised)"
+    }
+  ]
 }
