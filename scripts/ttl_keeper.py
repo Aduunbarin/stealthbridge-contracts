@@ -79,6 +79,9 @@ class Report:
 def lock_entries(lock: dict) -> list[Entry]:
     rail = lock["rails"]["personal-shielded-pool"]
     contracts = rail["testnetDeployment"]["contracts"] + rail.get("stealthbridgePools", {}).get("contracts", [])
+    # Schema 3: keep a previous deployment alive while users may still move funds out of it.
+    for prev in rail.get("previousDeployments", []):
+        contracts += prev.get("contracts", []) + prev.get("stealthbridgePools", [])
     entries: list[Entry] = []
     codes: set[str] = set()
     for c in contracts:

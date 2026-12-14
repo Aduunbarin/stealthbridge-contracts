@@ -62,6 +62,13 @@ class TtlKeeper(unittest.TestCase):
         codes = [e.wasm for e in entries if e.kind == "code"]
         self.assertEqual(len(codes), len(set(codes)))
 
+    def test_previous_deployment_stays_covered(self):
+        import copy
+        lock = copy.deepcopy(LOCK)
+        rail = lock["rails"]["personal-shielded-pool"]
+        rail["previousDeployments"] = [{"contracts": [dict(POOL, id="C" + "A" * 55)], "stealthbridgePools": []}]
+        self.assertIn("C" + "A" * 55, {e.contract for e in k.lock_entries(lock)})
+
     def test_healthy_chain_does_nothing(self):
         run, calls = fake_chain({})
         self.assertEqual(k.main(["--source", "keeper"], run=run, http_get=horizon([], self.now), now=self.now), 0)

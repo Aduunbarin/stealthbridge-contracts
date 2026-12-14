@@ -64,6 +64,30 @@ def deployed_contracts(rail):
     return rail.get("testnetDeployment", {}).get("contracts", []) + rail.get("stealthbridgePools", {}).get("contracts", [])
 
 
+def previous_contracts(rail):
+    """Schema 3: contracts of earlier deployments that users may still hold funds in, until they move them."""
+    out = []
+    for prev in rail.get("previousDeployments", []):
+        out += prev.get("contracts", []) + prev.get("stealthbridgePools", [])
+    return out
+
+
+def validate_previous(name, rail):
+    """A previous deployment is kept only so users can move their funds out: it names its commit, why it was
+    retired, and contracts in the same shape as the current one, none of them also current."""
+    prevs = rail.get("previousDeployments", [])
+    require(isinstance(prevs, list), f"{name}: previousDeployments must be a list")
+    current = {c["id"] for c in deployed_contracts(rail)}
+    for prev in prevs:
+        require(SHA1.match(prev.get("deploymentCommit", "")), f"{name}: previous deployment needs its upstream commit")
+        require(isinstance(prev.get("deploymentLedger"), int), f"{name}: previous deployment needs its ledger")
+        require(isinstance(prev.get("retiredBecause"), str) and len(prev["retiredBecause"]) > 10,
+                f"{name}: say why the previous deployment was retired")
+        require(prev.get("contracts") or prev.get("stealthbridgePools"), f"{name}: previous deployment lists no contracts")
+        for c in prev.get("contracts", []) + prev.get("stealthbridgePools", []):
+            require(c.get("id") not in current, f"{name}: {c.get('id')} is both current and previous")
+
+
 def validate_own_pools(rail):
     """A StealthBridge pool must run upstream's locked pool WASM and attach to upstream's locked contracts."""
     upstream = rail.get("testnetDeployment", {}).get("contracts", [])
@@ -82,8 +106,11 @@ def validate_own_pools(rail):
 
 
 def validate(lock):
-    require(isinstance(lock, dict) and lock.get("schemaVersion") == 2 and lock.get("canonical") is True,
-            "not the canonical v2 privacy lock")
+    require(isinstance(lock, dict) and lock.get("schemaVersion") in (2, 3) and lock.get("canonical") is True,
+            "not the canonical privacy lock (schema 2 or 3)")
+    for name, rail in (lock.get("rails") or {}).items():
+        require(lock["schemaVersion"] == 3 or "previousDeployments" not in rail,
+                f"{name}: previousDeployments needs schemaVersion 3")
     require(lock.get("network") == "testnet" and lock.get("networkPassphrase") == "Test SDF Network ; September 2015",
             "privacy lock must target Stellar Testnet only")
     rails = lock.get("rails")
@@ -111,7 +138,8 @@ def validate(lock):
             require(audit != "unaudited", f"{name}: mainnet GO while unaudited")
         for path, blob in rail.get("upstream", {}).get("sourceBlobs", {}).items():
             require(isinstance(path, str) and SHA1.match(blob or ""), f"{name}: bad source blob for {path}")
-        for c in deployed_contracts(rail):
+        validate_previous(name, rail)
+        for c in deployed_contracts(rail) + previous_contracts(rail):
             require(contract_id(c.get("id")), f"{name}: invalid contract id {c.get('id')}")
             require(SHA256.match(c.get("wasmSha256", "")), f"{name}: bad wasm hash for {c.get('id')}")
             require(isinstance(c.get("wasmBytes"), int) and 0 < c["wasmBytes"] < 2_000_000,
@@ -151,6 +179,13 @@ def check_live(lock, fetcher=fetch_wasm):
             require(digest == c["wasmSha256"] and len(data) == c["wasmBytes"],
                     f"{name}: on-chain WASM for {c['id']} is {digest} ({len(data)} B), lock says {c['wasmSha256']}")
             results.append((c["id"], digest))
+        # Previous deployments: reported, never fatal (a retired contract may be archived or gone).
+        for c in previous_contracts(lock["rails"][name]):
+            try:
+                digest = hashlib.sha256(fetcher(c["id"])).hexdigest()
+            except Exception:  # noqa: BLE001
+                digest = "unreachable"
+            results.append((c["id"], f"previous:{digest}" + ("" if digest == c["wasmSha256"] else " (differs)")))
     return results
 
 

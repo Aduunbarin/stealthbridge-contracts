@@ -128,6 +128,59 @@ class PrivacyLockTest(unittest.TestCase):
         self.assertEqual(actual, "0123456789abcdef0123456789abcdef01234567")
 
 
+def with_previous(lock):
+    """Schema 3 after a redeploy: today's pools (upstream's and ours) become the previous deployment; the shared
+    contracts stay current (the test has no new real contract ids, so the new pools are simply absent)."""
+    rail = lock["rails"]["personal-shielded-pool"]
+    pools = [c for c in rail["testnetDeployment"]["contracts"] if c["role"] == "pool"]
+    lock["schemaVersion"] = 3
+    rail["previousDeployments"] = [{"deploymentCommit": rail["upstream"]["deploymentCommit"],
+                                    "deploymentLedger": rail["testnetDeployment"]["deploymentLedger"],
+                                    "retiredBecause": "Upstream redeployed Testnet with the ceremony keys.",
+                                    "contracts": copy.deepcopy(pools),
+                                    "stealthbridgePools": copy.deepcopy(rail["stealthbridgePools"]["contracts"])}]
+    rail["testnetDeployment"]["contracts"] = [c for c in rail["testnetDeployment"]["contracts"] if c["role"] != "pool"]
+    rail["stealthbridgePools"]["contracts"] = []
+    return lock
+
+
+class PreviousDeploymentTest(unittest.TestCase):
+    def test_schema_3_accepts_a_previous_deployment(self):
+        lock = v.validate(with_previous(copy.deepcopy(LOCK)))
+        prev = v.previous_contracts(lock["rails"]["personal-shielded-pool"])
+        self.assertTrue(prev and all(c["role"] == "pool" for c in prev))
+
+    def test_previous_deployment_needs_schema_3_a_reason_and_no_overlap(self):
+        lock = with_previous(copy.deepcopy(LOCK))
+        lock["schemaVersion"] = 2
+        with self.assertRaises(ValueError):
+            v.validate(lock)
+        lock = with_previous(copy.deepcopy(LOCK))
+        del lock["rails"]["personal-shielded-pool"]["previousDeployments"][0]["retiredBecause"]
+        with self.assertRaises(ValueError):
+            v.validate(lock)
+        lock = with_previous(copy.deepcopy(LOCK))
+        rail = lock["rails"]["personal-shielded-pool"]
+        rail["testnetDeployment"]["contracts"].append(copy.deepcopy(rail["previousDeployments"][0]["contracts"][0]))
+        with self.assertRaises(ValueError):
+            v.validate(lock)
+
+    def test_live_check_reports_previous_contracts_without_failing(self):
+        lock = v.validate(with_previous(copy.deepcopy(LOCK)))
+        current = {c["id"]: c for c in v.deployed_contracts(lock["rails"]["personal-shielded-pool"])}
+
+        def fetch(cid):
+            if cid in current:
+                data = b"\0" * current[cid]["wasmBytes"]
+                current[cid]["wasmSha256"] = hashlib.sha256(data).hexdigest()
+                return data
+            raise RuntimeError("archived")
+
+        results = dict(v.check_live(lock, fetch))
+        prev_ids = [c["id"] for c in v.previous_contracts(lock["rails"]["personal-shielded-pool"])]
+        self.assertTrue(all(results[i].startswith("previous:unreachable") for i in prev_ids))
+
+
 class ClientPinTest(unittest.TestCase):
     def test_npm_client_and_cli_must_come_from_one_commit(self):
         lock = copy.deepcopy(LOCK)
