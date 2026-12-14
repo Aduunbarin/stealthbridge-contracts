@@ -131,6 +131,19 @@ curl -s https://<history-host> -H 'content-type: application/json' \
 
 Compare its latest ledger with the RPC's (section 3): a lag of more than a few ledgers means the bootnode is behind.
 
+## 5b. When upstream redeploys (after its trusted-setup ceremony)
+
+The daily upstream watch opens an `upstream` issue when Nethermind's Testnet manifest changes. Then:
+
+1. Plan our USDC pool against the new manifest (read-only; checks every constructor argument against the on-chain spec):
+
+   ```sh
+   python3 scripts/deploy_own_pool.py --manifest <new deployments.json> --asset USDC --admin sb_protocol_deployer
+   ```
+
+2. Deploy it (Testnet; pre-approved by the owner's D3 rule for this redeploy) with `--send`. The script fetches the new pool back, checks its sha256 against upstream's pool, and prints the `stealthbridgePools` entry.
+3. Move today's deployment into `previousDeployments` (schema 3: commit, ledger, why it was retired), add the new one and our new pool, run `verify_privacy_dependency_lock.py --live`, and log every tx in `TESTNET_OPERATIONS_REQUEST.md`. The TTL keeper keeps the previous deployment alive while users move their funds.
+
 ## 6. Common errors
 
 | Symptom | Likely cause | What to do |
