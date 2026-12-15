@@ -891,7 +891,6 @@ fn passkey_cannot_authorise_any_other_contract_or_function() {
     assert!(!s.check_auth_with_passkey(upgrade_like, &[s.profile().recovery_rule]));
 }
 
-
 #[test]
 fn malformed_transfer_contexts_are_refused_even_next_to_transact() {
     let s = scene();
@@ -939,10 +938,7 @@ fn malformed_transfer_contexts_are_refused_even_next_to_transact() {
                 vec![env, pool.clone(), transfer.clone()],
                 [s.pool_rule(), s.token_rule()],
             ),
-            (
-                vec![env, transfer, pool],
-                [s.token_rule(), s.pool_rule()],
-            ),
+            (vec![env, transfer, pool], [s.token_rule(), s.pool_rule()]),
         ] {
             assert!(
                 !s.check_auth_with_passkey(contexts, &rules),
