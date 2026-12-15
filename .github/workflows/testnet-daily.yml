@@ -27,7 +27,7 @@ jobs:
       matrix:
         check: [lock-live, ttl-keeper]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install Stellar CLI (digest-pinned release asset)
@@ -55,7 +55,7 @@ jobs:
         run: python3 scripts/ttl_keeper.py --source ttl_keeper --report "$RUNNER_TEMP/ttl.json" 2>&1 | tee "$RUNNER_TEMP/out.txt"; exit "${PIPESTATUS[0]}"
       - name: Keeper report
         if: always() && matrix.check == 'ttl-keeper'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ttl-keeper-report
           path: ${{ runner.temp }}/ttl.json
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Upstream releases and Testnet manifest

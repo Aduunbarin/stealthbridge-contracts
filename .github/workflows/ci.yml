@@ -15,9 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Check immutable workflow action references
+        run: |
+          python3 scripts/check_action_pins.py
       - name: Privacy lock tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Canonical privacy lock (per-network release, fail-closed mainnet)
@@ -36,7 +39,7 @@ jobs:
       STELLAR_CLI_VERSION: "30.0.1"
       STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install Stellar CLI (digest-pinned release asset)
@@ -71,7 +74,7 @@ jobs:
       STELLAR_CLI_VERSION: "30.0.1"
       STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install Stellar CLI (digest-pinned release asset)
@@ -95,7 +98,7 @@ jobs:
       STELLAR_CLI_VERSION: "30.0.1"
       STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install Stellar CLI (digest-pinned release asset)
