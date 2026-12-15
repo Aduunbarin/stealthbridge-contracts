@@ -891,6 +891,104 @@ fn passkey_cannot_authorise_any_other_contract_or_function() {
     assert!(!s.check_auth_with_passkey(upgrade_like, &[s.profile().recovery_rule]));
 }
 
+
+#[test]
+fn malformed_transfer_contexts_are_refused_even_next_to_transact() {
+    let s = scene();
+    let env = &s.env;
+    let malformed = [
+        vec![env],
+        vec![env, s.account.into_val(env), s.pool.into_val(env)],
+        vec![
+            env,
+            1i128.into_val(env),
+            s.pool.into_val(env),
+            1i128.into_val(env),
+        ],
+        vec![
+            env,
+            s.account.into_val(env),
+            1i128.into_val(env),
+            1i128.into_val(env),
+        ],
+        vec![
+            env,
+            s.guardian.into_val(env),
+            s.pool.into_val(env),
+            1i128.into_val(env),
+        ],
+        vec![
+            env,
+            s.account.into_val(env),
+            s.other_pool.into_val(env),
+            1i128.into_val(env),
+        ],
+        vec![
+            env,
+            s.account.into_val(env),
+            s.pool.into_val(env),
+            1i128.into_val(env),
+            0i128.into_val(env),
+        ],
+    ];
+    for (i, args) in malformed.into_iter().enumerate() {
+        let pool = contract_ctx(env, &s.pool, "transact", vec![env]);
+        let transfer = contract_ctx(env, &s.token, "transfer", args);
+        for (contexts, rules) in [
+            (
+                vec![env, pool.clone(), transfer.clone()],
+                [s.pool_rule(), s.token_rule()],
+            ),
+            (
+                vec![env, transfer, pool],
+                [s.token_rule(), s.pool_rule()],
+            ),
+        ] {
+            assert!(
+                !s.check_auth_with_passkey(contexts, &rules),
+                "malformed transfer case {i} must fail in either context order"
+            );
+        }
+    }
+    assert_eq!(s.balance(&s.account), 10_000);
+    assert_eq!(s.balance(&s.pool), 0);
+}
+
+#[test]
+fn rule_ids_must_match_context_count_and_order() {
+    let s = scene();
+    let env = &s.env;
+    let pool = contract_ctx(env, &s.pool, "transact", vec![env]);
+    let transfer = contract_ctx(
+        env,
+        &s.token,
+        "transfer",
+        vec![
+            env,
+            s.account.into_val(env),
+            s.pool.into_val(env),
+            1i128.into_val(env),
+        ],
+    );
+    let contexts = vec![env, pool, transfer];
+    for rules in [
+        std::vec![],
+        std::vec![s.pool_rule()],
+        std::vec![s.token_rule(), s.pool_rule()],
+        std::vec![s.pool_rule(), s.pool_rule()],
+        std::vec![s.pool_rule(), s.token_rule(), s.token_rule()],
+    ] {
+        assert!(
+            !s.check_auth_with_passkey(contexts.clone(), &rules),
+            "wrong rule ids must fail: {rules:?}"
+        );
+    }
+    assert!(
+        s.check_auth_with_passkey(contexts, &[s.pool_rule(), s.token_rule()]),
+        "positive control: matched rules and allowed contexts"
+    );
+}
+
 #[test]
 fn deposits_over_the_daily_limit_are_refused_until_the_window_moves() {
     let s = scene();
