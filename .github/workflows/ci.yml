@@ -18,6 +18,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Check immutable workflow action references
+        run: |
+          python3 scripts/check_action_pins.py
       - name: Privacy lock tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Canonical privacy lock (per-network release, fail-closed mainnet)
