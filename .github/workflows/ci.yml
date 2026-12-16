@@ -11,6 +11,30 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  supply-chain:
+    # C8 (#66): RustSec advisories, licences (deny.toml) and sources for both
+    # Cargo workspaces, and a CycloneDX SBOM per crate. No bot opens PRs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install cargo-deny and cargo-cyclonedx (locked)
+        run: cargo install --locked cargo-deny@0.18.3 cargo-cyclonedx@0.5.10
+      - name: cargo deny (contracts workspace)
+        run: cargo deny check
+      - name: cargo deny (passkey test workspace)
+        run: cargo deny --manifest-path accounts/personal-passkey-tests/Cargo.toml check
+      - name: CycloneDX SBOM per crate
+        run: |
+          cargo cyclonedx --format json --all
+          mkdir -p "$RUNNER_TEMP/sbom" && find accounts -name '*.cdx.json' -not -path '*/target/*' -exec cp {} "$RUNNER_TEMP/sbom/" \;
+          ls "$RUNNER_TEMP/sbom"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-contracts
+          path: ${{ runner.temp }}/sbom
   lock:
     runs-on: ubuntu-latest
     timeout-minutes: 10
