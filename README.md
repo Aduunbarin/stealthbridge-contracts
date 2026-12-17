@@ -158,6 +158,8 @@ python3 scripts/verify_account_wasms.py [--live]                    # sha256 equ
 cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml   # locked pool WASM, real WebAuthn and Ed25519 auth
 ```
 
+`tests/check_auth_properties.rs` adds property tests (proptest, fixed seed and bounded case count in CI): `__check_auth` is fed generated context lists (mutated valid shapes and random ones, reordered, duplicated, extra contexts, random rule ids, different signer sets) and must accept exactly what an independent model of the profile allows, and the daily limit must hold over random deposit sequences. A longer run: `PROPTEST_CASES=20000 PROPTEST_RNG_SEED=<n> cargo test --release --manifest-path accounts/personal-passkey-tests/Cargo.toml --test check_auth_properties -- --nocapture`; a failure prints the seed and the shrunk case.
+
 The tests are a separate Cargo workspace: the locked pool is a protocol-29 WASM that needs soroban-sdk 29, while OpenZeppelin v0.8.0 builds with soroban-sdk 28. Testnet deployment and test instance: [`deployments/testnet/personal-passkey-account.v1.json`](deployments/testnet/personal-passkey-account.v1.json).
 
 ## Recorded evidence
