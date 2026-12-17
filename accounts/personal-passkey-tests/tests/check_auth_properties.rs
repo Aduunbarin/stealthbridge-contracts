@@ -303,6 +303,19 @@ fn template() -> impl Strategy<Value = std::vec::Vec<Ctx>> {
             v.push(rotation());
             v
         }),
+        // Near-valid deposits whose transact pool, token and destination
+        // pool may disagree (pool 0 is token 0's, pool 1 token 1's).
+        4 => (0..2usize, 0..2usize, 0..3usize, amt()).prop_map(|(p, t, to, a)| {
+            let to = if to == 2 { Target::UnlockedPool } else { Target::Pool(to) };
+            std::vec![
+                call(Target::Pool(p), "transact", std::vec![]),
+                call(
+                    Target::Token(t),
+                    "transfer",
+                    std::vec![Arg::Addr(Target::Account), Arg::Addr(to), Arg::I128(a)],
+                ),
+            ]
+        }),
         1 => (0..2usize).prop_map(|i| std::vec![call(Target::Pool(i), "transact", std::vec![])]),
         3 => prop::collection::vec(random_context(), 1..5),
     ]
