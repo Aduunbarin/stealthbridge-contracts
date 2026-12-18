@@ -653,6 +653,37 @@ fn passkey_key_data_size_bounds() {
 }
 
 #[test]
+fn wrong_size_passkeys_are_refused_by_the_account_itself() {
+    // OpenZeppelin's library refuses these sizes too, so a plain "refused"
+    // would not show that the account's own check works: assert its code.
+    let s = scene();
+    let env = &s.env;
+    for len in [64, 257] {
+        let mut key = std::vec![0xabu8; len];
+        key[0] = 0x04;
+        let key = Bytes::from_slice(env, &key);
+        let root = invocation(
+            env,
+            &s.account,
+            "rotate_passkey",
+            vec![env, key.into_val(env)],
+            std::vec![],
+        );
+        env.set_auths(&s.entries(root, &[s.profile().recovery_rule], By::Guardian));
+        let r = env.try_invoke_contract::<(), soroban_sdk::Error>(
+            &s.account,
+            &Symbol::new(env, "rotate_passkey"),
+            vec![env, key.into_val(env)],
+        );
+        assert_eq!(
+            r,
+            Err(Ok(soroban_sdk::Error::from_contract_error(4109))),
+            "{len} bytes: InvalidPasskey"
+        );
+    }
+}
+
+#[test]
 fn auth_digest_is_what_the_client_signs() {
     let s = scene();
     let env = &s.env;
