@@ -15,3 +15,6 @@ coverage/
 artifacts/
 __pycache__/
 test_snapshots/
+
+# CycloneDX SBOMs (generated in CI)
+*.cdx.json
