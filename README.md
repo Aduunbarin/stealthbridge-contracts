@@ -160,6 +160,21 @@ cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml   # locked
 
 `tests/check_auth_properties.rs` adds property tests (proptest, fixed seed and bounded case count in CI): `__check_auth` is fed generated context lists (mutated valid shapes and random ones, reordered, duplicated, extra contexts, random rule ids, different signer sets) and must accept exactly what an independent model of the profile allows, and the daily limit must hold over random deposit sequences. A longer run: `PROPTEST_CASES=20000 PROPTEST_RNG_SEED=<n> cargo test --release --manifest-path accounts/personal-passkey-tests/Cargo.toml --test check_auth_properties -- --nocapture`; a failure prints the seed and the shrunk case.
 
+### Mutation testing
+
+`scripts/mutants_accounts.py` makes one small change at a time to the three contracts (using the list from [cargo-mutants](https://mutants.rs)), rebuilds the WASM and runs the whole passkey test workspace. A change the tests don't notice is a gap in the tests.
+
+```bash
+cargo install --locked cargo-mutants@27.1.0
+python3 scripts/mutants_accounts.py --work ~/.cache/sb-mutants   # about an hour; --filter <text> for one function
+```
+
+It also runs weekly and on demand (`.github/workflows/mutants.yml`, report attached to the run), never on a push. Result on 2026-12-18: 89 changes, 14 of which don't compile; the tests catch 73 of the other 75.
+
+| Surviving change | Why no test can catch it |
+| --- | --- |
+| `indexed_name`: `n + k` → `n - k`, and `len - 1 - k` → `len - 1 + k` | `k` counts the digits of a pool's index. An account has at most 8 pools, so the index is one digit and `k` is always 0: both versions build the same rule name. |
+
 The tests are a separate Cargo workspace: the locked pool is a protocol-29 WASM that needs soroban-sdk 29, while OpenZeppelin v0.8.0 builds with soroban-sdk 28. Testnet deployment and test instance: [`deployments/testnet/personal-passkey-account.v1.json`](deployments/testnet/personal-passkey-account.v1.json).
 
 ## Recorded evidence

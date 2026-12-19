@@ -1,0 +1,56 @@
+name: Mutation testing (passkey account)
+# Slow (one WASM build and one test run per mutant), so manual or weekly,
+# never on every push. Report: the mutants-report artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: "Only mutants whose name contains this text (empty: all)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 3 * * 0"
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      STELLAR_CLI_VERSION: "30.0.1"
+      STELLAR_CLI_SHA256: "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f"
+      CARGO_MUTANTS_VERSION: "27.1.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Stellar CLI (digest-pinned release asset)
+        run: |
+          asset="stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$asset" "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/${asset}"
+          echo "${STELLAR_CLI_SHA256}  ${asset}" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf "$asset" -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Rust 1.97.1 (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install cargo-mutants
+        run: cargo install --locked "cargo-mutants@${CARGO_MUTANTS_VERSION}"
+      - name: Run mutants on the account, verifier and policy crates
+        env:
+          FILTER: ${{ inputs.filter }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/mutants"
+          python3 scripts/mutants_accounts.py --work "$RUNNER_TEMP/mutants" --filter "${FILTER:-}" | tee "$RUNNER_TEMP/mutants/run.log"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutants-report
+          path: |
+            ${{ runner.temp }}/mutants/mutants-report.json
+            ${{ runner.temp }}/mutants/run.log
+          if-no-files-found: warn

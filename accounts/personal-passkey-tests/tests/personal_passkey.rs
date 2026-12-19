@@ -20,10 +20,9 @@ mod common;
 use common::*;
 use sha2::{Digest, Sha256};
 use soroban_sdk::{
-    contracttype,
-    testutils::{Address as _, Ledger},
+    testutils::{storage::Instance as _, Address as _, Ledger},
     token::TokenClient,
-    vec, Address, Bytes, BytesN, IntoVal, Map, String, Symbol, Vec,
+    vec, Address, Bytes, BytesN, IntoVal, Map, Symbol, Vec,
 };
 
 // ---- tests ----
@@ -536,31 +535,263 @@ fn constructor_binds_and_checks_the_configuration() {
 
 impl Scene {
     fn profile_rule_signers(&self, rule: u32) -> Vec<Signer> {
-        #[contracttype]
-        #[derive(Clone)]
-        enum ContextRuleType {
-            Default,
-            CallContract(Address),
-            CreateContract(BytesN<32>),
-            CreateContractExternalRef(Address, String),
-        }
-        #[contracttype]
-        #[derive(Clone)]
-        struct ContextRule {
-            id: u32,
-            context_type: ContextRuleType,
-            name: String,
-            signers: Vec<Signer>,
-            signer_ids: Vec<u32>,
-            policies: Vec<Address>,
-            policy_ids: Vec<u32>,
-            valid_until: Option<u32>,
-        }
-        let r: ContextRule = self.env.invoke_contract(
-            &self.account,
-            &Symbol::new(&self.env, "get_context_rule"),
-            vec![&self.env, rule.into_val(&self.env)],
-        );
-        r.signers
+        self.context_rule(rule).signers
     }
+}
+
+// ---- tests added from mutation testing (#63): each kills a mutant the
+// tests above let through ----
+
+#[test]
+fn account_keeps_its_instance_alive_for_thirty_days() {
+    let s = scene();
+    let env = &s.env;
+    let ttl = || env.as_contract(&s.account, || env.storage().instance().get_ttl());
+    assert_eq!(
+        ttl(),
+        30 * DAY,
+        "constructor extends the instance to 30 days"
+    );
+
+    // Two days later 28 days are left, under the 29-day threshold: any
+    // authorisation tops it up again.
+    env.ledger().with_mut(|l| l.sequence_number += 2 * DAY);
+    assert_eq!(ttl(), 28 * DAY);
+    let control = vec![env, contract_ctx(env, &s.pool, "transact", vec![env])];
+    assert!(s.check_auth_with_passkey(control.clone(), &[s.pool_rule()]));
+    assert_eq!(ttl(), 30 * DAY, "__check_auth extends the instance");
+
+    // Above the threshold nothing changes.
+    env.ledger().with_mut(|l| l.sequence_number += DAY / 2);
+    assert!(s.check_auth_with_passkey(control, &[s.pool_rule()]));
+    assert_eq!(ttl(), 30 * DAY - DAY / 2);
+}
+
+#[test]
+fn up_to_eight_pools_each_with_its_named_rules() {
+    let pools_and_names = |n: usize| -> std::vec::Vec<std::string::String> {
+        let s = scene();
+        let env = &s.env;
+        let admin = Address::generate(env);
+        let other_token = env
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let mut pools = Vec::new(env);
+        for i in 0..n {
+            let token = if i % 2 == 0 { &s.token } else { &other_token };
+            pools.push_back(LockedPool {
+                pool: deploy_pool(env, &admin, token),
+                token: token.clone(),
+            });
+        }
+        let account = deploy_account(
+            env,
+            &passkey_data(env, &p256_key(&PASSKEY_SECRET)),
+            &s.verifier,
+            &s.guardian,
+            pools,
+            BytesN::from_array(env, &Sha256::digest(POOL_WASM).into()),
+            &s.policy,
+            Map::from_array(env, [(s.token.clone(), LIMIT), (other_token, LIMIT)]),
+        );
+        let count: u32 = env.invoke_contract(
+            &account,
+            &Symbol::new(env, "get_context_rules_count"),
+            vec![env],
+        );
+        (0..count)
+            .map(|id| {
+                let r: ContextRule = env.invoke_contract(
+                    &account,
+                    &Symbol::new(env, "get_context_rule"),
+                    vec![env, id.into_val(env)],
+                );
+                r.name.to_string()
+            })
+            .collect()
+    };
+    let names = pools_and_names(8);
+    let mut want: std::vec::Vec<std::string::String> = std::vec::Vec::new();
+    for i in 0..8 {
+        want.push(format!("pool-transact-{i}"));
+        if i < 2 {
+            want.push(format!("pool-deposit-{i}"));
+        }
+    }
+    want.push("guardian-recovery".into());
+    assert_eq!(names, want);
+
+    let nine = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pools_and_names(9)));
+    assert!(nine.is_err(), "more than eight pools is refused");
+}
+
+#[test]
+fn passkey_key_data_size_bounds() {
+    let with_id = |s: &Scene, id_len: usize| {
+        let k = p256_key(&PASSKEY_SECRET);
+        let mut b = k
+            .verifying_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
+        b.resize(65 + id_len, 0xab);
+        Bytes::from_slice(&s.env, &b)
+    };
+    let point = |s: &Scene| with_id(s, 0);
+    assert!(
+        deploys(|s, a| a.passkey = point(s)),
+        "65 bytes, no credential id"
+    );
+    assert!(
+        deploys(|s, a| a.passkey = with_id(s, 191)),
+        "256 bytes in total"
+    );
+    assert!(
+        !deploys(|s, a| a.passkey = with_id(s, 192)),
+        "257 bytes is too long"
+    );
+}
+
+#[test]
+fn wrong_size_passkeys_are_refused_by_the_account_itself() {
+    // OpenZeppelin's library refuses these sizes too, so a plain "refused"
+    // would not show that the account's own check works: assert its code.
+    let s = scene();
+    let env = &s.env;
+    for len in [64, 257] {
+        let mut key = std::vec![0xabu8; len];
+        key[0] = 0x04;
+        let key = Bytes::from_slice(env, &key);
+        let root = invocation(
+            env,
+            &s.account,
+            "rotate_passkey",
+            vec![env, key.into_val(env)],
+            std::vec![],
+        );
+        env.set_auths(&s.entries(root, &[s.profile().recovery_rule], By::Guardian));
+        let r = env.try_invoke_contract::<(), soroban_sdk::Error>(
+            &s.account,
+            &Symbol::new(env, "rotate_passkey"),
+            vec![env, key.into_val(env)],
+        );
+        assert_eq!(
+            r,
+            Err(Ok(soroban_sdk::Error::from_contract_error(4109))),
+            "{len} bytes: InvalidPasskey"
+        );
+    }
+}
+
+#[test]
+fn auth_digest_is_what_the_client_signs() {
+    let s = scene();
+    let env = &s.env;
+    let payload = BytesN::from_array(env, &[5; 32]);
+    let ids = vec![env, s.pool_rule(), s.token_rule()];
+    let preimage = AuthDigestPreimage {
+        account: s.account.clone(),
+        signature_payload: payload.clone(),
+        context_rule_ids: ids.clone(),
+    };
+    let on_chain: BytesN<32> = env.invoke_contract(
+        &s.account,
+        &Symbol::new(env, "auth_digest"),
+        vec![env, preimage.into_val(env)],
+    );
+    assert_eq!(on_chain, digest_of(env, &s.account, &payload, &ids));
+}
+
+#[test]
+fn a_forged_assertion_for_the_account_passkey_is_refused() {
+    // The signer is the account's own passkey (so OpenZeppelin's signer
+    // check passes); only the verifier can refuse it.
+    let s = scene();
+    let env = &s.env;
+    let contexts = vec![env, contract_ctx(env, &s.pool, "transact", vec![env])];
+    let ids = Vec::from_slice(env, &[s.pool_rule()]);
+    let payload = BytesN::from_array(env, &[42; 32]);
+    let digest = digest_of(env, &s.account, &payload, &ids);
+    let other_digest = digest_of(env, &s.account, &BytesN::from_array(env, &[43; 32]), &ids);
+    let owner = p256_key(&PASSKEY_SECRET);
+    for (name, sig) in [
+        (
+            "signed by another key",
+            webauthn_sig(env, &p256_key(&[33u8; 32]), &digest),
+        ),
+        (
+            "signed over another payload",
+            webauthn_sig(env, &owner, &other_digest),
+        ),
+    ] {
+        let mut signers = Map::new(env);
+        signers.set(s.passkey_signer(&owner), sig);
+        let auth: soroban_sdk::Val = AuthPayload {
+            signers,
+            context_rule_ids: ids.clone(),
+        }
+        .into_val(env);
+        let r = env.try_invoke_contract_check_auth::<soroban_sdk::Error>(
+            &s.account, &payload, auth, &contexts,
+        );
+        assert!(r.is_err(), "{name}");
+    }
+    assert!(
+        s.check_auth_with_passkey(contexts, &[s.pool_rule()]),
+        "control"
+    );
+}
+
+#[test]
+fn spending_limit_policy_state_and_who_may_change_it() {
+    let s = scene();
+    let env = &s.env;
+    assert!(s.try_deposit(&s.pool, 300, By::Passkey(&p256_key(&PASSKEY_SECRET))));
+    let rule = s.context_rule(s.token_rule());
+    let data = || -> SpendingLimitData {
+        env.invoke_contract(
+            &s.policy,
+            &Symbol::new(env, "get_spending_limit_data"),
+            vec![env, rule.id.into_val(env), s.account.into_val(env)],
+        )
+    };
+    let d = data();
+    assert_eq!(
+        (d.spending_limit, d.period_ledgers, d.cached_total_spent),
+        (LIMIT, DAY, 300)
+    );
+    assert_eq!(d.spending_history.len(), 1);
+
+    // Changing or removing the limit needs the account's own authorisation,
+    // which this account never gives (its shape check refuses any policy
+    // context; see passkey_cannot_authorise_any_other_contract_or_function).
+    let call = |f: &str, args: Vec<soroban_sdk::Val>| {
+        env.try_invoke_contract::<(), soroban_sdk::Error>(&s.policy, &Symbol::new(env, f), args)
+            .is_ok()
+    };
+    let set_args = vec![
+        env,
+        5_000i128.into_val(env),
+        rule.clone().into_val(env),
+        s.account.into_val(env),
+    ];
+    let uninstall_args = vec![env, rule.clone().into_val(env), s.account.into_val(env)];
+    env.set_auths(&[]);
+    assert!(!call("set_spending_limit", set_args.clone()));
+    assert!(!call("uninstall", uninstall_args.clone()));
+    assert_eq!(data().spending_limit, LIMIT);
+
+    // With the account's authorisation (mocked here) the wrapper does pass
+    // the calls through to the library.
+    env.mock_all_auths();
+    assert!(call("set_spending_limit", set_args));
+    assert_eq!(data().spending_limit, 5_000);
+    assert!(call("uninstall", uninstall_args));
+    assert!(env
+        .try_invoke_contract::<SpendingLimitData, soroban_sdk::Error>(
+            &s.policy,
+            &Symbol::new(env, "get_spending_limit_data"),
+            vec![env, rule.id.into_val(env), s.account.into_val(env)],
+        )
+        .is_err());
 }

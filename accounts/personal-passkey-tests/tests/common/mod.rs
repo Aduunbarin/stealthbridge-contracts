@@ -145,6 +145,45 @@ pub struct LockedPool {
 }
 
 #[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub enum ContextRuleType {
+    Default,
+    CallContract(Address),
+    CreateContract(BytesN<32>),
+    CreateContractExternalRef(Address, String),
+}
+
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct ContextRule {
+    pub id: u32,
+    pub context_type: ContextRuleType,
+    pub name: String,
+    pub signers: Vec<Signer>,
+    pub signer_ids: Vec<u32>,
+    pub policies: Vec<Address>,
+    pub policy_ids: Vec<u32>,
+    pub valid_until: Option<u32>,
+}
+
+/// OpenZeppelin v0.8.0 `policies::spending_limit` storage, as the policy returns it.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpendingEntry {
+    pub amount: i128,
+    pub ledger_sequence: u32,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpendingLimitData {
+    pub spending_limit: i128,
+    pub period_ledgers: u32,
+    pub spending_history: Vec<SpendingEntry>,
+    pub cached_total_spent: i128,
+}
+
+#[contracttype]
 #[derive(Clone, Debug)]
 pub struct Profile {
     pub guardian: Address,
@@ -495,6 +534,14 @@ impl Scene {
             &self.account,
             &Symbol::new(&self.env, "profile"),
             vec![&self.env],
+        )
+    }
+
+    pub fn context_rule(&self, id: u32) -> ContextRule {
+        self.env.invoke_contract(
+            &self.account,
+            &Symbol::new(&self.env, "get_context_rule"),
+            vec![&self.env, id.into_val(&self.env)],
         )
     }
 
