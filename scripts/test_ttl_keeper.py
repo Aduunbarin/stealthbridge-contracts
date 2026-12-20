@@ -124,6 +124,38 @@ class TtlKeeper(unittest.TestCase):
             return run(cmd, stdin)
         self.assertEqual(k.main(["--dry-run"], run=flaky, http_get=None, now=self.now), 1)
 
+    def test_missing_treasury_instance_and_code_fail_without_writes(self):
+        manifest = json.loads(k.TREASURY_MANIFEST.read_text())
+        entries = k.treasury_entries(manifest)
+        missing = {f"{entry.contract}:instance" if entry.kind == "instance" else f"code:{entry.wasm}": None
+                   for entry in entries}
+        run, calls = fake_chain(missing)
+        report = k.Report()
+        self.assertEqual(k.plan(entries, run, report), [])
+        self.assertEqual(len(report.problems), len(entries))
+        self.assertTrue(all(row["state"] == "absent" for row in report.checked))
+        self.assertEqual(k.main(["--dry-run"], run=run), 1)
+        self.assertTrue(all(call[1] in ("ledger", "xdr") for call in calls))
+
+    def test_lazy_state_can_be_absent(self):
+        run, _ = fake_chain({f"{POOL['id']}:KEY_State": None})
+        report = k.Report()
+        self.assertEqual(k.plan([k.Entry(POOL["id"], "pool", "key", key="State")], run, report), [])
+        self.assertEqual(report.problems, [])
+        self.assertEqual(report.checked[0]["state"], "absent")
+
+    def test_malformed_responses_are_retried_and_reported(self):
+        for bad in ({}, {"entries": None}, {"entries": [None]}, {"entries": [{}, {}]}):
+            attempts = []
+            def read(cmd, stdin):
+                attempts.append(cmd)
+                return json.dumps({"latestLedger": LATEST, **bad})
+            report = k.Report()
+            self.assertEqual(k.plan([k.Entry("test", "treasury", "instance")], read, report), [])
+            self.assertEqual(len(attempts), 3)
+            self.assertEqual(len(report.problems), 1)
+            self.assertEqual(report.checked, [])
+
     def test_refuses_mainnet(self):
         run, calls = fake_chain({})
         self.assertEqual(k.main(["--network", "mainnet", "--source", "keeper"], run=run, http_get=None, now=self.now), 2)
