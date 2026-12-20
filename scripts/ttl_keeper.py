@@ -144,7 +144,13 @@ def read_ttl(e: Entry, run) -> tuple[int, int | None]:
         cmd = ["stellar", "ledger", "entry", "fetch", "contract-data", "--contract", e.contract, "--network", NETWORK]
         cmd += ["--instance"] if e.kind == "instance" else ["--key-xdr", key_xdr(run, e.key), "--durability", "persistent"]
     d = json.loads(run(cmd, None))
-    entries = d.get("entries") or []
+    entries = d.get("entries")
+    # One ledger key per request. A malformed response is not evidence
+    # that a key has never been initialised.
+    if not isinstance(entries, list) or len(entries) > 1:
+        raise ValueError("expected zero or one ledger entries")
+    if entries and not isinstance(entries[0], dict):
+        raise ValueError("invalid ledger entry")
     return int(d["latestLedger"]), (int(entries[0]["liveUntilLedgerSeq"]) if entries else None)
 
 
@@ -173,7 +179,7 @@ def plan(entries: list[Entry], run, report: Report) -> list[tuple[Entry, list[st
             try:
                 latest, live = read_ttl(e, run)
                 break
-            except (subprocess.CalledProcessError, ValueError, KeyError) as err:
+            except (subprocess.CalledProcessError, ValueError, TypeError, KeyError) as err:
                 last = err
         else:
             report.problems.append(f"could not read {e.label()}: {str(getattr(last, 'stderr', '') or last).strip()[-200:]}")
