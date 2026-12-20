@@ -10,7 +10,7 @@ members = [
 # The integration tests run the exact pinned pool WASM, which needs the
 # protocol-29 host (soroban-sdk 29.0.1). soroban-sdk 28 and 29 cannot share a
 # lockfile, so the tests are their own workspace.
-exclude = ["accounts/personal-passkey-tests"]
+exclude = ["accounts/personal-passkey-tests", "prototypes"]
 
 [workspace.package]
 edition = "2021"

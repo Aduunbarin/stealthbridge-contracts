@@ -1,0 +1,13 @@
+[package]
+name = "cap85-hostile"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+version = "0.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "=29.0.1"

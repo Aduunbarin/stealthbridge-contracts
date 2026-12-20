@@ -1,0 +1,13 @@
+# Prototype, local only: never deployed, not part of the production workspace.
+[workspace]
+resolver = "2"
+members = ["beacon", "hostile"]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+panic = "abort"
+codegen-units = 1
+lto = true
