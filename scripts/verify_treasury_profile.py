@@ -24,11 +24,40 @@ def check_bindings(personal: dict, treasury: dict) -> list[str]:
     return errors
 
 
+def check_teams(treasury: dict) -> list[str]:
+    """Mirror the two-person minimum for each role independently."""
+    errors = []
+    account = treasury["testnetDeployment"]["testTreasury"]
+    for role in ("approvers", "admins"):
+        team = account[role]
+        signers = team["signers"]
+        if not isinstance(signers, list):
+            errors.append(f"{role}: expected a signer list")
+            continue
+        members = set()
+        for signer in signers:
+            if not isinstance(signer, dict) or len(signer) != 1:
+                errors.append(f"{role}: expected one signer type per member")
+                continue
+            kind, value = next(iter(signer.items()))
+            if kind not in ("passkey", "wallet") or not isinstance(value, str) or not value.strip():
+                errors.append(f"{role}: missing or unknown signer")
+                continue
+            identity = (kind, value.lower() if kind == "passkey" else value)
+            if identity in members:
+                errors.append(f"{role}: repeated signer")
+            members.add(identity)
+        threshold = team["threshold"]
+        if type(threshold) is not int or not 2 <= threshold <= len(members):
+            errors.append(f"{role}: threshold must be between two and the distinct signer count")
+    return errors
+
+
 def main() -> int:
     try:
         personal = json.loads((TESTNET / "personal-passkey-account.v1.json").read_text())
         treasury = json.loads((TESTNET / "business-treasury.v1.json").read_text())
-        errors = check_bindings(personal, treasury)
+        errors = check_bindings(personal, treasury) + check_teams(treasury)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"Cannot read account manifests ({type(exc).__name__})", file=sys.stderr)
         return 1
