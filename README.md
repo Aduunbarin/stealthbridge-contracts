@@ -165,6 +165,8 @@ python3 scripts/verify_ceremony.py --zkeys DIR --r1cs DIR --ptau FILE --out inte
 
 ## Passkey account profile
 
+The offline treasury check compares the two Testnet manifests for shared verifier and policy IDs and the pool code hash. It checks the two-person minimum and distinct signer entries separately for approvers and admins. A signer may belong to both teams. This checks recorded configuration only. It cannot establish key ownership or the current membership on chain.
+
 `accounts/` holds `personal-passkey-v1`, the seedless account for Personal users (Roadmap E1): an OpenZeppelin `stellar-accounts` **v0.8.0** smart account (tag commit `ddc327eb`, audited: *Stellar Contracts Library v0.8.0 Audit*, sha256 `52cff315…64d0`). Everything is bound in `__constructor`:
 
 | Rule | Signer | May authorise |
@@ -180,6 +182,7 @@ The account's address, deposits and withdrawals are public; privacy still comes 
 ```bash
 stellar contract build                                              # all account WASMs
 python3 scripts/verify_account_wasms.py [--live]                    # sha256 equals the Testnet manifests (and the deployed code)
+python3 scripts/verify_treasury_profile.py                          # offline comparison of recorded profiles
 cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml   # locked pool WASM, real WebAuthn and Ed25519 auth
 ```
 
