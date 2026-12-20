@@ -95,6 +95,31 @@ Mutation testing backs this up: of 75 small changes to the three contracts that 
 | S1 | A transfer that would take the rolling window over the limit is refused. | P `daily_limit_holds_over_any_sequence`; U `deposits_over_the_daily_limit_are_refused_until_the_window_moves` |
 | S2 | A limit can be changed or removed only with the account's own authorisation, which A5 never gives. So a deployed account's limits are fixed. | U `spending_limit_policy_state_and_who_may_change_it`, `passkey_cannot_authorise_any_other_contract_or_function` |
 
+## Proposal: upgrading our pools (CAP-85 and CAP-86)
+
+**Status: proposal, nothing adopted.** It changes nothing about the Mainnet gate: the lock's `NO_GO` and its blockers stay.
+
+**The problem.** The locked pool code has no upgrade function, so a fix or a new circuit means a new pool, and every user has to withdraw from the old one and deposit again. Both steps are public.
+
+**What the CAPs allow** (both Final, protocol 28):
+
+- [CAP-85](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0085.md): a contract can take its code from an entry owned by another contract. Changing that entry changes the code of every contract that points to it, at once. The entry can't be deleted and must name uploaded code. The CAP's own warning: the owner of the entry can "get arbitrary access to the contract".
+- [CAP-86](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0086.md): contracts can read and write stored structs whose fields were added or removed. An upgraded pool could add a field without breaking on old data.
+
+**What we checked** ([prototype](prototypes/cap85-pool-fleet/README.md), local tests): one change upgraded two pools and kept their tree, nullifiers and balances; an early, half-signed or unsigned change did nothing; a hostile upgrade took both pools' whole balance.
+
+**What it means for users.** Today nobody can change the code that holds their money. With CAP-85, whoever controls the beacon can: they could take every balance or record more than users expect. A delay only helps people who notice and leave in time, and leaving is a public withdrawal. Private keys and past payments aren't exposed by an upgrade itself (assumption: the new code can only see what is already on the ledger).
+
+| Option | For users | Cost |
+| --- | --- | --- |
+| **A. Fixed pools** (today) | Nobody can change the rules | A fix means a new pool and a public move |
+| **B. Beacon with multisig, delay and public notice** | Fixes without moving; trust in the signers | One point of failure for all pools |
+| **C. B, then give up control** | Trust ends on an announced date | No fixes afterwards |
+
+**Recommendation: keep A.** On Testnet a redeploy costs little, and a fixed pool is the stronger promise. Consider B only for a production pool, after an audit, with all of these: at least 3 of 5 signers from more than one organisation, a delay of at least 14 days, the new code's hash and source published at the start of the delay, a notice in the app, and no emergency path that skips the delay. The signer count and delay are our judgement, not taken from a CAP.
+
+**What we would ask Stellar for:** a way for a contract to accept a new version only after a delay that the beacon's owner can't shorten. CAP-85 leaves that to the owner contract.
+
 ## What this repository guarantees
 
 - The lock names exactly which upstream commit, release assets, circuits and Testnet contracts StealthBridge uses.

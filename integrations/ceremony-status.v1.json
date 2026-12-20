@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-20",
+  "network": "testnet",
+  "upstreamRef": "95f1e4590b3ef0bec5d836d2f51d2b47b42e290e",
+  "ceremony": {
+    "date": "2026-11-30",
+    "contributors": 4,
+    "source": "https://github.com/NethermindEth/stellar-private-payments/blob/95f1e4590b3ef0bec5d836d2f51d2b47b42e290e/deployments/testnet/circuit_keys/README.md"
+  },
+  "deployedKeys": {
+    "status": "verified",
+    "verifiers": [
+      {
+        "circuit": "policy_tx_2_2_B",
+        "contract": "CAVJXXERGEV7NB2YHCY4JOGMS4XRLTCHMTS4AZ2FRKYGYRDFMPDDK3QN",
+        "wasmSha256": "d04e936fc9f8d25ad6d0938c18cca132b9ff27052b9446ab20be28baa87ab112",
+        "keySha256": "4cfc5c89e0c39c853f939a2f9e5ef9089c5053ef1b5e102d7d00792be3954330",
+        "matches": true
+      },
+      {
+        "circuit": "policy_tx_2_2_B_gvk_T",
+        "contract": "CAD62LCTZTK7ASWO3EIP6QPWUDOMZ257UCHCJUTILGWJGEIUW4PJPGVA",
+        "wasmSha256": "f9bb458aca0e103638b21c375e2ce69c21753f09722e56b1226201644b836800",
+        "keySha256": "272f100a4913cdb8732f49b383eec0bcb0706135a715159fa244a09699a42d46",
+        "matches": true
+      },
+      {
+        "circuit": "policy_tx_2_2_B_gvk_V",
+        "contract": "CCPJXGH6QF2BN4J6HJ5NIEFWLIFTXHVR6NEAD3SQLC2HD54MXDMT7WDW",
+        "wasmSha256": "2c2c18f8ec4e33bedcaa3ea7ef7c9812e9b9222bd2a554e016635ed4a74cff03",
+        "keySha256": "2943b6837aadcc775255d68ebeed10ebba75724fcd14fb519810d6d60665cd7b",
+        "matches": true
+      },
+      {
+        "circuit": "keyOwnership",
+        "contract": "CDZ42C6UM3H3VKUOHQ5M3GDM65YQYBAQQDPIZPS7NQSBNEXM6QBTKYDT",
+        "wasmSha256": "2ba5b3f6ffb544cb5b3fcb10812fb285d5027e288c595d5b6840e9b8279ccb20",
+        "keySha256": "ba4bb408bb71181e5da69b53ed9312a066c8b746206a36b504d55e2781b5bf51",
+        "matches": true
+      }
+    ]
+  },
+  "beacon": {
+    "status": "verified",
+    "testnetLedger": 6007958,
+    "hash": "ed71d72ca34fa68d94a029b3dec85865da90df707bbe889faf3ba8a470b09a93",
+    "power": 10
+  },
+  "transcript": {
+    "status": "not checked",
+    "circuits": []
+  }
+}

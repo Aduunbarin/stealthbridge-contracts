@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "https://github.com/NethermindEth/stellar-private-payments/blob/95f1e4590b3ef0bec5d836d2f51d2b47b42e290e/deployments/testnet/circuit_keys/README.md",
+  "commit": "95f1e4590b3ef0bec5d836d2f51d2b47b42e290e",
+  "date": "2026-11-30",
+  "filesPage": "https://nethermind.notion.site/EXT-30th-November-ceremony-428360fc38d0803da032d1cd4e9118d8",
+  "coordinator": "cupicmarko",
+  "contributors": ["dkgoutham", "Oghma", "maksimryndin", "Fantoni0"],
+  "ptau": {
+    "file": "powersOfTau28_hez_final_16.ptau",
+    "blake2b512": "6a6277a2f74e1073601b4f9fed6e1e55226917efb0f0db8a07d98ab01df1ccf43eb0e8c3159432acd4960e2f29fe84a4198501fa54c8dad9e43297453efec125"
+  },
+  "beacon": {
+    "testnetLedger": 6007958,
+    "hash": "ed71d72ca34fa68d94a029b3dec85865da90df707bbe889faf3ba8a470b09a93",
+    "power": 10
+  }
+}
