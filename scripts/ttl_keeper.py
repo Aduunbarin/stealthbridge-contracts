@@ -144,7 +144,7 @@ def read_ttl(e: Entry, run) -> tuple[int, int | None]:
         cmd = ["stellar", "ledger", "entry", "fetch", "contract-data", "--contract", e.contract, "--network", NETWORK]
         cmd += ["--instance"] if e.kind == "instance" else ["--key-xdr", key_xdr(run, e.key), "--durability", "persistent"]
     d = json.loads(run(cmd, None))
-    entries = d.get("entries")
+    entries = d.get("entries") if isinstance(d, dict) else None
     # One ledger key per request. A malformed response is not evidence
     # that a key has never been initialised.
     if not isinstance(entries, list) or len(entries) > 1:
@@ -187,6 +187,10 @@ def plan(entries: list[Entry], run, report: Report) -> list[tuple[Entry, list[st
         report.latest = max(report.latest, latest)
         if live is None:
             report.checked.append({"entry": e.label(), "state": "absent"})
+            # Contract state keys can be lazy. A pinned instance or code
+            # entry must exist, and absence alone cannot justify a restore.
+            if e.kind in ("instance", "code"):
+                report.problems.append(f"missing deployed {e.label()}: check the Testnet deployment")
             continue
         archived = live == 0 or live < latest
         days = 0.0 if archived else (live - latest) / DAY_LEDGERS
