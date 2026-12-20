@@ -120,11 +120,13 @@ All pools use the `blocklist` policy: a transaction must prove its note key is n
 ## Verification you can run
 
 ```bash
-python3 -m unittest discover -s scripts -p 'test_*.py'          # lock rules (12 tests)
+python3 -m unittest discover -s scripts -p 'test_*.py'          # script tests, offline
 python3 scripts/verify_privacy_dependency_lock.py              # offline: structure, hashes, StrKey checksums, release rules
 python3 scripts/verify_privacy_dependency_lock.py --live       # fetch each Testnet WASM and compare sha256 (read-only)
 python3 scripts/verify_privacy_dependency_lock.py --sources    # re-hash pinned upstream source blobs on GitHub
 python3 scripts/verify_privacy_dependency_lock.py --live-proof # replay recorded proofs against the live verifier (simulation)
+python3 scripts/wasm_report.py                                 # size and simulated cost of every locked contract
+python3 scripts/verify_ceremony.py                             # proof keys and beacon against the published ceremony
 scripts/reproduce_spp_pool.sh [work-dir]                       # rebuild pool + pool-gvk from upstream, require byte-identical WASM
 ```
 
@@ -137,6 +139,29 @@ None of these sign, submit or deploy anything. `--live-proof` uses a read-only s
 4. Compares sha256 with the locked Testnet code.
 
 CI runs it on every push, installing the CLI from the digest-pinned release asset. Result at `95f1e45`: `pool.wasm` `12f113fd…` and `pool_gvk.wasm` `5085a0c3…`, byte-identical.
+
+### Size and cost
+
+`python3 scripts/wasm_report.py` prints a Markdown table of every contract in the lock: bytes, SHA-256 and the CPU instructions of one simulated read. It fails if any code differs from the lock, and lists an expired contract as archived. Testnet's RPC doesn't report memory use, so that column says "not reported". Proof verifiers have no read call, so only their size is shown.
+
+### The trusted setup
+
+The pool's proof keys come from a ceremony Nethermind ran on 30 November 2026, with four contributors and a coordinator. Upstream calls it small and best-effort. It is safe if at least one contributor was honest, which no script can check.
+
+`python3 scripts/verify_ceremony.py` checks, read-only:
+
+1. **Keys:** the key in each live verifier is the published one, byte for byte.
+2. **Beacon:** the ceremony's final randomness is the hash of the Testnet ledger upstream named.
+3. **Contributions**, only when you pass the files: every contribution is valid for the locked circuit and the public powers of tau, and leads to the published key.
+
+```bash
+npm install -g snarkjs@0.7.5     # iden3's tool, not upstream's ceremony-cli
+# <circuit>_final.zkey from the page named in integrations/ceremony.v1.json,
+# <circuit>.r1cs from upstream's circuits release, and the powers-of-tau file
+python3 scripts/verify_ceremony.py --zkeys DIR --r1cs DIR --ptau FILE --out integrations/ceremony-status.v1.json
+```
+
+[`integrations/ceremony-status.v1.json`](integrations/ceremony-status.v1.json) holds the last result for the app's Proof page. Keys and beacon are verified; the contributions are **not checked yet**. The daily Testnet workflow repeats 1 and 2. When upstream publishes a new deployment, it checks that deployment's keys too and puts the result in the issue it opens. After a new ceremony, update `integrations/ceremony.v1.json` and run step 3.
 
 ## Passkey account profile
 
@@ -174,6 +199,18 @@ It also runs weekly and on demand (`.github/workflows/mutants.yml`, report attac
 | Surviving change | Why no test can catch it |
 | --- | --- |
 | `indexed_name`: `n + k` → `n - k`, and `len - 1 - k` → `len - 1 + k` | `k` counts the digits of a pool's index. An account has at most 8 pools, so the index is one digit and `k` is always 0: both versions build the same rule name. |
+
+### Formal verification (Certora Sunbeam): not done
+
+We looked at [Sunbeam](https://docs.certora.com/en/latest/docs/sunbeam/index.html) on 2026-12-20 and stopped before running it. **No property is proved.**
+
+| What we found | Consequence |
+| --- | --- |
+| The documented setup runs on Certora's service and needs a personal key from a sign-up | We don't create accounts for the project without the owner, so nothing was run |
+| Its Soroban library supports soroban-sdk 22 (release 0.4.0 on crates.io), 25.1.1 (a branch) and 30 (main) | Our accounts are pinned to soroban-sdk 28 by OpenZeppelin v0.8.0, so no version matches |
+| `certora-cli` 8.22.0 needs Python 3.9 and Java 21 | No problem |
+
+To try again: get a key, then wait for an OpenZeppelin release on an SDK that Sunbeam supports, rather than changing the contract for the tool. Not tried: building the open-source prover locally. First candidates would be "the guardian can only call `rotate_passkey`" and "deposits go only to locked pools", since both are decided in our own `__check_auth` code. The passkey signature and daily limit also depend on OpenZeppelin's code and the host's cryptography. Until then the evidence is the property and mutation tests above.
 
 The tests are a separate Cargo workspace: the locked pool is a protocol-29 WASM that needs soroban-sdk 29, while OpenZeppelin v0.8.0 builds with soroban-sdk 28. Testnet deployment and test instance: [`deployments/testnet/personal-passkey-account.v1.json`](deployments/testnet/personal-passkey-account.v1.json).
 
@@ -243,8 +280,11 @@ integrations/
   evidence/                         recorded proofs and the passkey-deposit test
   stellar-private-payments/         Personal rail notes
   confidential-tokens/              Business rail notes (later)
+  ceremony.v1.json, ceremony-status.v1.json   the trusted setup and the last check of it
+prototypes/                         local experiments, never deployed
 scripts/
   verify_privacy_dependency_lock.py (+ tests)
+  verify_ceremony.py, wasm_report.py (+ tests)
   reproduce_spp_pool.sh
 deployments/testnet/                passkey account manifest; historical records of removed deployments
 PRIVACY-MODEL.md                    canonical privacy model for all repositories
