@@ -153,8 +153,8 @@ Anything else (another contract, another function, a bare token transfer, contra
 The account's address, deposits and withdrawals are public; privacy still comes only from the pool. Shielded keys are not derived from the account (see the SDK's `docs/passkey-prf-support.md`).
 
 ```bash
-stellar contract build                                              # the three WASMs
-python3 scripts/verify_account_wasms.py [--live]                    # sha256 equals the Testnet manifest (and the deployed code)
+stellar contract build                                              # all account WASMs
+python3 scripts/verify_account_wasms.py [--live]                    # sha256 equals the Testnet manifests (and the deployed code)
 cargo test --manifest-path accounts/personal-passkey-tests/Cargo.toml   # locked pool WASM, real WebAuthn and Ed25519 auth
 ```
 
@@ -176,6 +176,25 @@ It also runs weekly and on demand (`.github/workflows/mutants.yml`, report attac
 | `indexed_name`: `n + k` → `n - k`, and `len - 1 - k` → `len - 1 + k` | `k` counts the digits of a pool's index. An account has at most 8 pools, so the index is one digit and `k` is always 0: both versions build the same rule name. |
 
 The tests are a separate Cargo workspace: the locked pool is a protocol-29 WASM that needs soroban-sdk 29, while OpenZeppelin v0.8.0 builds with soroban-sdk 28. Testnet deployment and test instance: [`deployments/testnet/personal-passkey-account.v1.json`](deployments/testnet/personal-passkey-account.v1.json).
+
+## Business treasury profile
+
+`treasury-v1` (`accounts/treasury-account`) is the same idea for a team: an OpenZeppelin `stellar-accounts` v0.8.0 account whose shape is fixed at construction. Signers are members' passkeys or Stellar wallets.
+
+| Role | Signatures needed | May authorise |
+| --- | --- | --- |
+| Approvers | their threshold, at least 2 | `transact` on a locked pool, alone or with the one deposit transfer it pulls, up to the per-payment and daily limits |
+| Admins | their threshold, at least 2 | `add_member`, `remove_member`, `set_threshold`, `set_limits` |
+
+A person who only prepares payments isn't a signer and never appears on the ledger. Pools, verifier and policies can't change, and there is no upgrade and no `execute`. `accounts/threshold-policy` is a thin contract around OpenZeppelin's audited `simple_threshold` module. Our profile code is unaudited.
+
+**What it doesn't do:**
+
+- **It protects the public balance only.** Once money is in the pool it belongs to whoever holds the shielded keys, and the pool asks only for those. The limits don't count private payments made inside the pool either.
+- **One person with a passkey and a wallet counts as two signers.** The contract refuses the same passkey twice in a role, but it can't tell that two keys belong to one person.
+- **If fewer admins than the threshold keep their keys, the team can't be changed any more.**
+
+Tests: `accounts/personal-passkey-tests/tests/treasury.rs`. Testnet deployment and evidence: [`deployments/testnet/business-treasury.v1.json`](deployments/testnet/business-treasury.v1.json).
 
 ## Recorded evidence
 

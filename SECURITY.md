@@ -15,6 +15,10 @@ Do not open a public issue. Use GitHub private vulnerability reporting (**Securi
 - Keep the lock the single source of truth; a lock change needs a matching evidence or script change.
 - Mainnet and real-money movement stay off until an audited pool, a multi-party trusted setup, an independent audit and an explicit owner decision.
 
+## Business treasury: audit scope
+
+`accounts/treasury-account` (all of it: constructor, `check_shape`, the four admin functions) and `accounts/threshold-policy` (a thin wrapper) have **not been audited**. Testnet only. Enough admins together can appoint approvers, so they can in effect move the treasury's public balance, within the limits they also control. The [README](README.md#business-treasury-profile) lists what the treasury doesn't protect.
+
 ## Passkey account contracts: audit scope
 
 For an independent auditor, and for anyone judging the risk of a passkey account. **Testnet only. Our code below has not been audited.**

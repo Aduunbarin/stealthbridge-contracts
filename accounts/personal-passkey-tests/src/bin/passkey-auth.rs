@@ -1,4 +1,4 @@
-//! `passkey-auth`: Testnet helper for the `personal-passkey-v1` account.
+//! `passkey-auth`: Testnet helper for the passkey and treasury accounts.
 //!
 //! A test P-256 key stands in for a device passkey; this tool produces the
 //! WebAuthn assertion a browser would return for the account's auth digest
@@ -11,7 +11,8 @@
 //! passkey-auth pubkey KEYFILE            account key data: P-256 point || credential id (hex)
 //! passkey-auth set-sender C…             transact(proof, ext_data, sender) -> sender = C…, auth and resources cleared
 //! passkey-auth sign KEYFILE RULES EXPIRATION PASSPHRASE RP_ID
-//!                                        sign every contract-address auth entry; RULES = "0,3"
+//!                                        sign every contract-address auth entry; RULES = "0,3";
+//!                                        KEYFILE = "a,b" signs with both (a treasury's approvers)
 //! ```
 //!
 //! Never use this with a real passkey or real value: the key sits in a file.
@@ -153,8 +154,8 @@ fn set_sender(account: &str) {
     print_tx(&env);
 }
 
-fn sign(path: &str, rules: &str, expiration: u32, passphrase: &str, rp_id: &str) {
-    let key = read_key(path);
+fn sign(paths: &str, rules: &str, expiration: u32, passphrase: &str, rp_id: &str) {
+    let keys: Vec<SigningKey> = paths.split(',').map(read_key).collect();
     let rule_ids: Vec<ScVal> = rules
         .split(',')
         .map(|r| ScVal::U32(r.trim().parse().unwrap_or_else(|_| die("bad rule id"))))
@@ -196,42 +197,12 @@ fn sign(path: &str, rules: &str, expiration: u32, passphrase: &str, rp_id: &str)
         let digest: [u8; 32] =
             Sha256::digest(digest_preimage.to_xdr(Limits::none()).unwrap()).into();
 
-        // What a browser returns for navigator.credentials.get with this challenge.
-        let client_data = format!(
-            r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://{rp_id}","crossOrigin":false}}"#,
-            b64url(&digest)
-        );
-        let mut auth_data = Sha256::digest(rp_id.as_bytes()).to_vec();
-        auth_data.push(0x05); // user present + user verified
-        auth_data.extend_from_slice(&[0, 0, 0, 1]);
-        let mut msg = auth_data.clone();
-        msg.extend_from_slice(&Sha256::digest(client_data.as_bytes()));
-        let sig: Signature = key.sign_prehash(&Sha256::digest(&msg)).unwrap();
-        let sig = sig.normalize_s().unwrap_or(sig);
-        let sig_data = map(vec![
-            ("signature", bytes(&sig.to_bytes())),
-            ("authenticator_data", bytes(&auth_data)),
-            ("client_data", bytes(client_data.as_bytes())),
-        ]);
-
-        let verifier = signer_verifier_from_env();
-        let signer = ScVal::Vec(Some(ScVec(
-            vec![
-                sym("External"),
-                ScVal::Address(verifier),
-                bytes(&key_data(&key)),
-            ]
-            .try_into()
-            .unwrap(),
-        )));
-        let signers = ScVal::Map(Some(ScMap(
-            vec![ScMapEntry {
-                key: signer,
-                val: bytes(&sig_data.to_xdr(Limits::none()).unwrap()),
-            }]
-            .try_into()
-            .unwrap(),
-        )));
+        let mut signers: Vec<ScMapEntry> = keys
+            .iter()
+            .map(|key| assertion(key, &digest, rp_id))
+            .collect();
+        signers.sort();
+        let signers = ScVal::Map(Some(ScMap(signers.try_into().unwrap())));
         cred.signature = map(vec![("context_rule_ids", rule_vec), ("signers", signers)]);
         signed += 1;
     }
@@ -245,6 +216,36 @@ fn sign(path: &str, rules: &str, expiration: u32, passphrase: &str, rp_id: &str)
         if signed == 1 { "y" } else { "ies" }
     );
     print_tx(&env);
+}
+
+/// One `signers` entry of the account's AuthPayload: what a browser returns for
+/// navigator.credentials.get with this challenge, signed by the test key.
+fn assertion(key: &SigningKey, digest: &[u8; 32], rp_id: &str) -> ScMapEntry {
+    let client_data = format!(
+        r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://{rp_id}","crossOrigin":false}}"#,
+        b64url(digest)
+    );
+    let mut auth_data = Sha256::digest(rp_id.as_bytes()).to_vec();
+    auth_data.push(0x05); // user present + user verified
+    auth_data.extend_from_slice(&[0, 0, 0, 1]);
+    let mut msg = auth_data.clone();
+    msg.extend_from_slice(&Sha256::digest(client_data.as_bytes()));
+    let sig: Signature = key.sign_prehash(&Sha256::digest(&msg)).unwrap();
+    let sig = sig.normalize_s().unwrap_or(sig);
+    let sig_data = map(vec![
+        ("signature", bytes(&sig.to_bytes())),
+        ("authenticator_data", bytes(&auth_data)),
+        ("client_data", bytes(client_data.as_bytes())),
+    ]);
+    let signer = vec![
+        sym("External"),
+        ScVal::Address(signer_verifier_from_env()),
+        bytes(&key_data(key)),
+    ];
+    ScMapEntry {
+        key: ScVal::Vec(Some(ScVec(signer.try_into().unwrap()))),
+        val: bytes(&sig_data.to_xdr(Limits::none()).unwrap()),
+    }
 }
 
 /// The WebAuthn verifier the account's passkey signer names (PASSKEY_VERIFIER=C…).

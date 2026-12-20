@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Compare the locally built passkey-account WASMs with the Testnet manifest.
+"""Compare the locally built account WASMs with the Testnet manifests.
 
 Run after `stellar contract build`. Exit 1 if a WASM is missing or its sha256
-or size differs from deployments/testnet/personal-passkey-account.v1.json, so
-the deployed code is always the code this tree builds. With --live, also
+or size differs from deployments/testnet/personal-passkey-account.v1.json or
+business-treasury.v1.json, so the deployed code is always the code this tree
+builds. With --live, also
 fetch each deployed contract from Testnet and compare (read-only).
 """
 import hashlib
@@ -17,6 +18,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "deployments/testnet/personal-passkey-account.v1.json"
 BUILD = ROOT / "target/wasm32v1-none/release"
 LIVE_IDS = {"webauthnVerifier": "webauthnVerifier", "spendingLimitPolicy": "spendingLimitPolicy", "account": "testAccount"}
+TREASURY_MANIFEST = ROOT / "deployments/testnet/business-treasury.v1.json"
+TREASURY_LIVE_IDS = {"thresholdPolicy": "thresholdPolicy", "treasury": "testTreasury"}
 
 
 def check(manifest: dict, build_dir: pathlib.Path) -> list[str]:
@@ -33,11 +36,11 @@ def check(manifest: dict, build_dir: pathlib.Path) -> list[str]:
     return errors
 
 
-def check_live(manifest: dict) -> list[str]:
+def check_live(manifest: dict, live_ids: dict[str, str]) -> list[str]:
     errors = []
     dep = manifest["testnetDeployment"]
     with tempfile.TemporaryDirectory() as tmp:
-        for name, key in LIVE_IDS.items():
+        for name, key in live_ids.items():
             cid = dep[key]["id"]
             out = pathlib.Path(tmp) / f"{cid}.wasm"
             subprocess.run(["stellar", "contract", "fetch", "--id", cid, "--network", "testnet", "-o", str(out)], check=True)
@@ -48,14 +51,17 @@ def check_live(manifest: dict) -> list[str]:
 
 
 def main() -> int:
-    manifest = json.loads(MANIFEST.read_text())
-    errors = check(manifest, BUILD)
-    if "--live" in sys.argv[1:]:
-        errors += check_live(manifest)
+    errors, count = [], 0
+    for path, live_ids in ((MANIFEST, LIVE_IDS), (TREASURY_MANIFEST, TREASURY_LIVE_IDS)):
+        manifest = json.loads(path.read_text())
+        count += len(manifest["contracts"])
+        errors += check(manifest, BUILD)
+        if "--live" in sys.argv[1:]:
+            errors += check_live(manifest, live_ids)
     for e in errors:
         print(f"FAIL {e}")
     if not errors:
-        print(f"ok: {len(manifest['contracts'])} passkey-account WASMs match the manifest")
+        print(f"ok: {count} account WASMs match the manifests")
     return 1 if errors else 0
 
 

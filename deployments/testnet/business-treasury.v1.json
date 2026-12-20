@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "profile": "treasury-v1",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "recordedAt": "2026-12-20",
+  "upstream": {
+    "repository": "OpenZeppelin/stellar-contracts",
+    "tag": "v0.8.0",
+    "commit": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+    "crate": "stellar-accounts =0.8.0 (crates.io checksum 36d4054459c5f06ff81e470cfa9f687f455182a4f6990f474731ed642f50865b)",
+    "sorobanSdk": "28.0.0"
+  },
+  "toolchain": {
+    "rust": "1.97.1",
+    "stellarCli": "30.0.1#f2a7b74175c34585f3b30a1abf42a2d41cbcc390",
+    "build": "stellar contract build (repository root); CI rebuilds and compares sha256"
+  },
+  "contracts": {
+    "thresholdPolicy": {
+      "crate": "accounts/threshold-policy",
+      "wasm": "sb_threshold_policy.wasm",
+      "wasmSha256": "b0c7628bc716dca664a2a8707ff57027635385d056359318d4c2977841e7caff",
+      "wasmBytes": 13195
+    },
+    "treasury": {
+      "crate": "accounts/treasury-account",
+      "wasm": "sb_treasury_account.wasm",
+      "wasmSha256": "c35f4b2ed9e2d399da4b519e2f853dbabfdff5ec2854a725668caf69fd0fdd89",
+      "wasmBytes": 42352
+    }
+  },
+  "sharedWithPersonalPasskeyProfile": {
+    "webauthnVerifier": "CCNIIIKIXH7N535W2NHCVGOY34LBROUTAW2H3CPSRRSJ7JDN6JSEM7Y6",
+    "spendingLimitPolicy": "CBPEVGBQFW2FDHACDFJVIAHEYFVZII67DA6M7UUI2QDGG5A3DDB5MBR4"
+  },
+  "poolWasmSha256": "12f113fd0c65d9270b2b0d1f140228ceaa2534fa2f8da595336aa4db96848fa1",
+  "limitPeriodLedgers": 17280,
+  "testnetDeployment": {
+    "deployer": "sb_passkey_deployer_test GC47I6LCFCP7K3ROYLFVRQ3SLR5TTHGU6FGZ3SZLELYJ7GIEFMJN4TGQ (disposable, Friendbot-funded; no admin rights anywhere)",
+    "uploads": {
+      "b0c7628bc716dca664a2a8707ff57027635385d056359318d4c2977841e7caff": "73a464a8026784b3997dbdfc7cb82891c9a26109de1022316eb0650e8c9146e2",
+      "c35f4b2ed9e2d399da4b519e2f853dbabfdff5ec2854a725668caf69fd0fdd89": "a6cc3753e4ba576233e824c19c86a292939b8f25e2cf4f348b500f2e7c187bf8"
+    },
+    "thresholdPolicy": {
+      "id": "CBJ2CW5RQ4SFCRXZD6DF54PFRHI3PB2YIQDXPHIH452HXW45VXEYMG7C",
+      "deployTx": "8c05ea382474b599a8780525618a5b1c6d679c9ffc78ddde2093c8553c313d38",
+      "ledger": 6349416
+    },
+    "testTreasury": {
+      "id": "CBLYX7LNLRSZVJKFTSIUZBNCMVY44GBTUKAC7ZJMKZBLWBEL57FBCYLS",
+      "purpose": "One test treasury with disposable signers (P-256 keys in files standing in for passkeys, and a disposable wallet). Test XLM only.",
+      "deployTx": "52d344c58adfa8ec5f9cd5632e108f8c3090f07817e5840a87c731233014c0a6",
+      "ledger": 6349421,
+      "fundTx": "0ef7d32989ba1a36832e406c68e57b9278a560e291bc09600adb0546d63df5ef",
+      "approvers": {
+        "threshold": 2,
+        "signers": [
+          {
+            "passkey": "043cd77665caa8e2cc9733e3278eeedbf5c4042e248088f7df4445312c5988b7ba89e012dd2feb9eea5f02fcfe6c8e379fa2867598cb5648ce3dc9f5dd73011ca173622d746573746e65742d706173736b6579"
+          },
+          {
+            "passkey": "04f27433a8fb53c92921f8439c67166cc06899bd19d07c52a00e90aaac219ee6824d0675db4cc3dabdad6604ab9b43f6270f3dc67edbc2ee1b6b4b2950d4a0d06c73622d746573746e65742d706173736b6579"
+          },
+          {
+            "wallet": "GDFLUSBRWIWHOSDHCK7CQKPTSOO5FB4UBJJEQMJQLVJKIPLCKSMVDHIT"
+          }
+        ]
+      },
+      "admins": {
+        "threshold": 2,
+        "signers": [
+          {
+            "passkey": "04ba1f49c8f3ba5b4849ab38ae5e66e908be2d64ec9c1a8d4899cd695352c7d62b6d354c9e9e4652e6440b61ee886393a62414381794a52dbca64df85404cacaa473622d746573746e65742d706173736b6579"
+          },
+          {
+            "wallet": "GDFLUSBRWIWHOSDHCK7CQKPTSOO5FB4UBJJEQMJQLVJKIPLCKSMVDHIT"
+          }
+        ]
+      },
+      "limits": "50 per payment and 100 per 17,280 ledgers, each for XLM, EURC and USDC",
+      "rules": "0/1 XLM pool/token, 2/3 EURC, 4/5 USDC, 6 admin"
+    },
+    "verifiedBy": "scripts/verify_account_wasms.py --live on 2026-12-20: the fetched code of both contracts has the sha256 above; `profile` read back equal to the constructor arguments."
+  },
+  "evidence": [
+    {
+      "what": "Deposit of 3.1 XLM into the locked XLM pool signed by one of three approvers",
+      "result": "refused in enforcing simulation (not submitted)",
+      "error": "Error(Contract, #3202) NotAllowed from the threshold policy; host: Error(Auth, InvalidAction)",
+      "date": "2026-12-20"
+    },
+    {
+      "what": "The same deposit signed by two approvers",
+      "result": "SUCCESS",
+      "tx": "139db8ba9af572934a5aabb1da3a0f10824eef72b258d22d832f6f4a9117b3c6",
+      "ledger": 6349459,
+      "details": "pool CCVQ542UHTVJ7IMRH4A4X5IPPY5FTOHONQLFXBKRAOTSQBIIBW7RR3ZI transact with the nested XLM transfer from the treasury, rule ids [0, 1]. Treasury balance 100 -> 96.9 XLM. Fee paid by the disposable deployer key.",
+      "proofSource": "A real shield proof made on a GitHub runner by testnet-e2e.yml run 50627115121 (capture_shield: nothing signed or sent for the deposit there). The notes belong to sb_customer_test's shielded keys."
+    }
+  ]
+}
