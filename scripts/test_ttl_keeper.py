@@ -69,6 +69,12 @@ class TtlKeeper(unittest.TestCase):
         rail["previousDeployments"] = [{"contracts": [dict(POOL, id="C" + "A" * 55)], "stealthbridgePools": []}]
         self.assertIn("C" + "A" * 55, {e.contract for e in k.lock_entries(lock)})
 
+    def test_treasury_contracts_are_kept(self):
+        m = json.loads(k.TREASURY_MANIFEST.read_text())
+        got = {(e.contract, e.kind) for e in k.treasury_entries(m)}
+        d = m["testnetDeployment"]
+        self.assertEqual(got, {(d[n]["id"], kind) for n in ("thresholdPolicy", "testTreasury") for kind in ("instance", "code")})
+
     def test_passkey_profile_contracts_are_kept(self):
         m = json.loads(k.PASSKEY_MANIFEST.read_text())
         ids = {e.contract for e in k.passkey_entries(m)}

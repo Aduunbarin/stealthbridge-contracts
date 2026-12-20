@@ -4,6 +4,8 @@ members = [
   "accounts/personal-passkey-account",
   "accounts/webauthn-verifier",
   "accounts/spending-limit-policy",
+  "accounts/threshold-policy",
+  "accounts/treasury-account",
 ]
 # The integration tests run the exact pinned pool WASM, which needs the
 # protocol-29 host (soroban-sdk 29.0.1). soroban-sdk 28 and 29 cannot share a

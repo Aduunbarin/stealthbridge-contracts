@@ -39,6 +39,10 @@ Deposits always come from your own account. A withdrawal always shows the receiv
 - **Unaudited, single-party setup.** The pinned pool is unaudited and every circuit uses a single-party (`local`) trusted setup, whose operator could forge proofs. Testnet only.
 - **Third-party operation.** The Testnet pools, their admin and association sets belong to Nethermind, not StealthBridge.
 
+### What a business treasury makes public
+
+A treasury account ([`treasury-v1`](README.md#business-treasury-profile)) adds public data: its address, the public keys or wallet addresses of every approver and admin, who signed each approval, the thresholds and limits, and the amount and time of every deposit. If a member uses their everyday wallet as a signer, anyone can link that wallet to the business. A member passkey made for the treasury has no such history. Who was paid, and how much, stays hidden for payments made inside the pool.
+
 ## Keys
 
 Shielded spending and viewing keys are derived on the user's device. With a wallet that supports SEP-53 `signMessage`, they are derived from a deterministic signature, so the same account derives the same keys in any compliant wallet. Wallets without it need a device-held key with an encrypted backup. Losing the keys and the backup loses access to unspent notes. Keys, notes, witnesses and proofs never reach a StealthBridge server.

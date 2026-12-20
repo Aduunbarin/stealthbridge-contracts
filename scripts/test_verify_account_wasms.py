@@ -29,12 +29,13 @@ class VerifyAccountWasms(unittest.TestCase):
             self.assertIn("not built", vaw.check(self.manifest(b"x"), pathlib.Path(d))[0])
 
     def test_repository_manifest_is_complete(self):
-        m = json.loads(vaw.MANIFEST.read_text())
-        self.assertEqual(set(m["contracts"]), set(vaw.LIVE_IDS))
-        self.assertEqual(m["webauthn"]["rpId"], "stealthbridge.vercel.app")
-        for name, key in vaw.LIVE_IDS.items():
-            self.assertRegex(m["testnetDeployment"][key]["id"], r"^C[A-Z2-7]{55}$")
-            self.assertRegex(m["contracts"][name]["wasmSha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(json.loads(vaw.MANIFEST.read_text())["webauthn"]["rpId"], "stealthbridge.vercel.app")
+        for path, live_ids in ((vaw.MANIFEST, vaw.LIVE_IDS), (vaw.TREASURY_MANIFEST, vaw.TREASURY_LIVE_IDS)):
+            m = json.loads(path.read_text())
+            self.assertEqual(set(m["contracts"]), set(live_ids))
+            for name, key in live_ids.items():
+                self.assertRegex(m["testnetDeployment"][key]["id"], r"^C[A-Z2-7]{55}$")
+                self.assertRegex(m["contracts"][name]["wasmSha256"], r"^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":

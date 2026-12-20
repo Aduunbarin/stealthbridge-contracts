@@ -111,6 +111,18 @@ def passkey_entries(manifest: dict) -> list[Entry]:
     return out
 
 
+TREASURY_MANIFEST = ROOT / "deployments" / "testnet" / "business-treasury.v1.json"
+
+
+def treasury_entries(manifest: dict) -> list[Entry]:
+    """The treasury's threshold policy and test instance; its verifier and limit policy are the passkey profile's."""
+    out = []
+    for name, contract in (("thresholdPolicy", "thresholdPolicy"), ("testTreasury", "treasury")):
+        cid, sha = manifest["testnetDeployment"][name]["id"], manifest["contracts"][contract]["wasmSha256"]
+        out += [Entry(cid, name, "instance"), Entry(cid, name, "code", wasm=sha)]
+    return out
+
+
 def key_xdr(run: Callable[[list[str], str | None], str], name: str) -> str:
     return run(["stellar", "xdr", "encode", "--type", "ScVal"], json.dumps({"vec": [{"symbol": name}]})).strip()
 
@@ -233,6 +245,8 @@ def main(argv=None, run=default_run, http_get=default_get, now=None) -> int:
     entries = lock_entries(lock)
     if PASSKEY_MANIFEST.exists():
         entries += passkey_entries(json.loads(PASSKEY_MANIFEST.read_text()))
+    if TREASURY_MANIFEST.exists():
+        entries += treasury_entries(json.loads(TREASURY_MANIFEST.read_text()))
     todo = plan(entries, run, report)
     if a.dry_run:
         report.actions = [{"entry": e.label(), "op": "+".join(ops), "tx": None} for e, ops in todo]
