@@ -21,7 +21,12 @@ NO_GO means no mainnet and no real value. It does not mean no Testnet.
 | Private send (in-pool transfer) | That the submitting account made a pool transaction, time, fee payer, pool | Recipient, amount, which notes were spent |
 | Withdraw | Receiving account, amount, time | Which deposit funded it |
 
-The pool contract calls `sender.require_auth()` on every `transact`, and the upstream client uses the connected wallet as `sender`, envelope source and fee payer. So in Phase 1, **the fact that your address made a private payment is public**; to whom and how much is not. A fresh, unlinked sender (no funding from the user's account) is the first task after Phase 1; see `ROADMAP.md`.
+The pool contract calls `sender.require_auth()` on every `transact`, so some account is always public as the submitter. Who that is depends on how the transaction is sent:
+
+- **Through the StealthBridge relay** (private sends and withdrawals in the app): one of the relay's shared channel accounts, not your address. The relay itself can see which signed-in session asked; it never sees your keys or private amounts.
+- **Directly from your wallet** (the SDK without a relay): your address. Then **the fact that your address made a private payment is public**; to whom and how much is not.
+
+Deposits always come from your own account. A withdrawal always shows the receiving account and the amount.
 
 ## Limits
 

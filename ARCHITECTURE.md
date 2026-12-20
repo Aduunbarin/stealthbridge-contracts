@@ -1,5 +1,40 @@
 # Architecture
 
+```mermaid
+flowchart TB
+  subgraph D["User's device"]
+    K["Shielded keys, notes, witness"]:::device
+    X["Proof built here"]:::device
+  end
+  subgraph S["Stellar Testnet (public)"]
+    T["Asset contract (SAC)<br/>deposits and withdrawals: account and amount"]:::public
+    P["Pool, one per asset<br/>transact(proof, ext_data, sender)"]:::public
+    E["Pool storage and events<br/>commitments, nullifiers, encrypted notes"]:::public
+    V["Groth16 verifier"]:::public
+    A["ASP membership and non-membership"]:::public
+    R["Public-key registry (optional)<br/>address bound to its public note keys"]:::public
+    W["Passkey account (optional)<br/>accounts/personal-passkey-account"]:::public
+    WV["accounts/webauthn-verifier"]:::public
+    SP["accounts/spending-limit-policy"]:::public
+  end
+  K --> X
+  X -->|"proof"| P
+  P -->|verify| V
+  P -->|"set roots"| A
+  P -->|"money in and out"| T
+  P --> E
+  E -->|"scan, decrypt own notes"| K
+  R -->|"recipient's keys"| X
+  W -->|"deposits only"| P
+  W -->|"signature"| WV
+  W -->|"daily limit"| SP
+  classDef device fill:#80f6db,stroke:#031419,color:#031419
+  classDef public fill:#ffd9a0,stroke:#031419,color:#031419
+  classDef server fill:#dfe9ec,stroke:#031419,color:#031419
+```
+
+Green stays on the user's device. Orange is public on Stellar. A private send leaves only a pool transaction: commitments, nullifiers, encrypted notes and the account that sent it. Deposits and withdrawals show the account and the amount.
+
 ## On-chain pieces (Stellar Testnet)
 
 The pool code is upstream's. StealthBridge did not deploy and does not administer the XLM and EURC pools; the USDC pool is our own Testnet deployment of the same locked WASM. The lock records their ids and code hashes.
@@ -71,6 +106,6 @@ Mutation testing backs this up: of 75 small changes to the three contracts that 
 | Repo | Role |
 | --- | --- |
 | contracts (this) | Upstream pinning, reproduction, on-chain verification |
-| backend | Accounts, organisations, recipient checks, transaction observation, scoped fee relay, (later) event indexer. Never holds keys, notes, witnesses or proofs. |
+| backend | Accounts, organisations, recipient checks, transaction observation, scoped fee relay, the pool history archive (public chain data). Never holds keys, notes, witnesses or proofs. |
 | sdk | Wallet signer interface, shielded keys, proving via the upstream client, scanning, typed clients |
 | frontend | The app and its BFF |
